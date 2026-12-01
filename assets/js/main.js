@@ -1,0 +1,2578 @@
+/* ==========================================================================
+   Ocula Interactive Modules Controller (Streamlined "Less is More" Edition)
+   - Scroll-morphing masthead -> floating liquid-glass island (--fold + sliding marker)
+   - Bidirectional magnetic .rv reveals + spring-cushioned .scroll-scale focus
+   - Hero Pure-Blue Optical Eye Emblem (anatomical blink + micro-gaze iris)
+   - Living Figure 1 Teaser: Human Eyes (retinal dots + saccade) vs. Ocula
+     (panoramic composite + Moser flow + future blue horse + 4 thumbnails)
+   - 02 · Gaze Lens: Slide-80 Un-Distorted ROI Resampling Playground
+   - 03 · Method: Silent Auto-Cycling Closed-Loop SVG Architecture + 3 Tabs
+   - 04 · Demos: Video-Ready Autonomous Gaze Showcase (Dual-Sync & MP4 slot)
+   - 05 · Results: Bidirectional Viewport-Triggered Procedural SVG Charts
+   - Citation: One-click BibTeX Copy
+   ========================================================================== */
+
+(function () {
+  const DATA = window.OCULA_DATA;
+  const MOSER = window.OculaMoser;
+  const prefersReduced =
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Run `fn` once, when `el` comes within `margin` of the viewport. Used to keep
+  // below-the-fold modules (image fetches + Moser resampling) off the critical path.
+  function whenNear(el, fn, margin) {
+    if (!el || !("IntersectionObserver" in window)) { fn(); return; }
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((en) => en.isIntersecting)) { io.disconnect(); fn(); }
+    }, { rootMargin: margin || "150% 0px 150% 0px" });
+    io.observe(el);
+  }
+
+  const imgCache = new Map();
+  function loadImage(src) {
+    if (imgCache.has(src)) return imgCache.get(src);
+    const p = new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(img);
+      img.src = src;
+    });
+    imgCache.set(src, p);
+    return p;
+  }
+
+  const pixCache = new Map();
+  async function getPixels(src, w, h) {
+    const key = `${src}|${w}x${h}`;
+    if (pixCache.has(key)) return pixCache.get(key);
+    const img = await loadImage(src);
+    const pix = MOSER.getSourcePixels(img, w, h);
+    pixCache.set(key, pix);
+    return pix;
+  }
+
+  function drawCover(ctx, img, w, h) {
+    if (!img || !img.complete || img.naturalWidth === 0) return;
+    const ir = img.naturalWidth / img.naturalHeight;
+    const cr = w / h;
+    let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+    if (ir > cr) {
+      sw = img.naturalHeight * cr;
+      sx = (img.naturalWidth - sw) * 0.5;
+    } else {
+      sh = img.naturalWidth / cr;
+      sy = (img.naturalHeight - sh) * 0.5;
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  }
+
+  // Canvas font stacks (canvas cannot read CSS variables; mirror the page's SF stack)
+  const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", Arial, sans-serif';
+  const MONO = '"JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace';
+  const SERIF = '"STIX Two Text", "Times New Roman", Georgia, serif';
+
+  // Frosted caption pill drawn inside a canvas (sizes in CSS px × u)
+  function drawSmallOverlayBadge(c, text, x, y, u) {
+    u = u || 1;
+    c.save();
+    c.font = `500 ${12 * u}px ${SANS}`;
+    const tw = c.measureText(text).width;
+    const bh = 24 * u;
+    c.fillStyle = "rgba(0, 0, 0, 0.5)";
+    c.beginPath();
+    c.roundRect(x, y, tw + 20 * u, bh, bh / 2);
+    c.fill();
+    c.fillStyle = "rgba(255, 255, 255, 0.96)";
+    c.textBaseline = "middle";
+    c.fillText(text, x + 10 * u, y + bh / 2 + 0.5 * u);
+    c.restore();
+  }
+
+  // Keep a canvas's backing store at device resolution; returns device px per CSS px
+  function fitCanvas(cv) {
+    if (!cv.dataset.aspect) cv.dataset.aspect = String(cv.width / cv.height);
+    const aspect = Number(cv.dataset.aspect);
+    const cssW = cv.clientWidth;
+    if (!cssW) return cv.width / Math.max(1, cssW || cv.width);
+    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    const W = Math.round(cssW * dpr);
+    // data-fill canvases take their height from CSS layout instead of a fixed aspect
+    const H = cv.hasAttribute("data-fill") && cv.clientHeight
+      ? Math.round(cv.clientHeight * dpr)
+      : Math.round(W / aspect);
+    if (cv.width !== W || cv.height !== H) {
+      cv.width = W;
+      cv.height = H;
+    }
+    return cv.width / cssW;
+  }
+
+  // Filled portion of range tracks (Apple-style)
+  function setRangeFill(input) {
+    if (!input) return;
+    const min = Number(input.min || 0);
+    const max = Number(input.max || 100);
+    const frac = Math.max(0, Math.min(1, (Number(input.value) - min) / Math.max(1e-9, max - min)));
+    const field = input.closest(".range-field");
+    if (!field) return;
+    field.style.setProperty("--fillp", frac.toFixed(4));
+    field.querySelectorAll(".range-stop").forEach((st) => {
+      st.classList.toggle("is-on", Number(st.dataset.p) <= frac + 1e-4);
+    });
+  }
+
+  // Liquid Glass lens behind the `.active` item of a segmented track. Its left and right
+  // edges move independently (leading edge first), so the lens stretches toward its
+  // target and settles; pressing anywhere on the track lifts it slightly.
+  function attachSegThumb(container, itemSel) {
+    if (!container || container.querySelector(":scope > .seg-thumb")) return null;
+    const thumb = document.createElement("span");
+    thumb.className = "seg-thumb no-anim";
+    thumb.setAttribute("aria-hidden", "true");
+    container.prepend(thumb);
+    container.classList.add("has-thumb");
+    let armed = false;
+    let lastL = null;
+
+    function place() {
+      const active = container.querySelector(`${itemSel}.active`);
+      if (!active || !active.offsetWidth) {
+        thumb.style.opacity = "0";
+        return;
+      }
+      const l = active.offsetLeft;
+      const r = container.clientWidth - (l + active.offsetWidth);
+      if (armed && lastL !== null && Math.abs(l - lastL) > 0.5) {
+        thumb.dataset.dir = l > lastL ? "fwd" : "back";
+      }
+      lastL = l;
+      // first/last option: settle without overshoot so the lens never pokes past the track
+      const items = container.querySelectorAll(`:scope > ${itemSel}`);
+      thumb.toggleAttribute("data-end", active === items[0] || active === items[items.length - 1]);
+      thumb.style.setProperty("--l", `${l}px`);
+      thumb.style.setProperty("--r", `${r}px`);
+      thumb.style.setProperty("--t", `${active.offsetTop}px`);
+      thumb.style.setProperty("--h", `${active.offsetHeight}px`);
+      thumb.style.opacity = "1";
+      // On narrow screens the track scrolls: keep the active option in view
+      if (container.scrollWidth > container.clientWidth + 1) {
+        const target = active.offsetLeft - (container.clientWidth - active.offsetWidth) / 2;
+        container.scrollTo({ left: Math.max(0, target), behavior: armed && !prefersReduced ? "smooth" : "auto" });
+      }
+      if (!armed) {
+        armed = true;
+        requestAnimationFrame(() => requestAnimationFrame(() => thumb.classList.remove("no-anim")));
+      }
+    }
+
+    const release = () => container.classList.remove("is-pressing");
+    container.addEventListener("pointerdown", (e) => {
+      if (e.button === 0 && e.target.closest(itemSel)) container.classList.add("is-pressing");
+    });
+    container.addEventListener("pointerleave", release);
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+
+    const mo = new MutationObserver((records) => {
+      // ignore the lens itself and the track's own press-state class flips
+      if (records.some((r) => r.target !== thumb && !(r.type === "attributes" && r.target === container))) place();
+    });
+    mo.observe(container, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+    if ("ResizeObserver" in window) new ResizeObserver(place).observe(container);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
+    window.addEventListener("load", place);
+    place();
+    return place;
+  }
+
+  // Replay a short fade/slide when a block's content swaps
+  function pulseSwap(el) {
+    if (!el || prefersReduced) return;
+    el.classList.remove("swap");
+    void el.offsetWidth;
+    el.classList.add("swap");
+  }
+
+  /* ========================================================================
+     0. Scroll-Morphing Island Masthead (--fold + Sliding Nav Marker)
+     ======================================================================== */
+  const bar = document.getElementById("navbar");
+  const mainNav = document.getElementById("main-nav");
+  const navLinks = mainNav ? Array.from(mainNav.querySelectorAll("a.nav-link")) : [];
+  const navSections = navLinks.map((a) => document.querySelector(a.getAttribute("href")));
+  const progressBar = document.getElementById("scroll-progress");
+
+  let currentLink = navLinks[0] || null;
+  let hoverLink = null;
+  let markerLink = null;
+  let markerLeft = 0;
+  let markerRight = 0;
+
+  function positionMarker(measure) {
+    if (!mainNav || !navLinks.length) return;
+    const focused = mainNav.querySelector("a:focus-visible");
+    const target = focused || hoverLink || currentLink;
+    if (!target) return;
+    if (target === markerLink && !measure) return;
+
+    const track = mainNav.getBoundingClientRect();
+    if (!track.width) return;
+    const item = target.getBoundingClientRect();
+    const left = (item.left - track.left) / track.width;
+    const right = (track.right - item.right) / track.width;
+    let direction = left < markerLeft ? "back" : "forward";
+
+    if (target === markerLink) {
+      const diff = Math.max(Math.abs(left - markerLeft), Math.abs(right - markerRight));
+      if (diff * track.width < 0.25) return;
+      direction = "align";
+    }
+    if (mainNav.dataset.direction !== direction) mainNav.dataset.direction = direction;
+    mainNav.style.setProperty("--mark-left", (left * 100).toFixed(4) + "%");
+    mainNav.style.setProperty("--mark-right", (right * 100).toFixed(4) + "%");
+    if (!markerLink) mainNav.dataset.marker = "";
+    markerLink = target;
+    markerLeft = left;
+    markerRight = right;
+  }
+
+  if (mainNav) {
+    mainNav.addEventListener("pointerover", (e) => {
+      if (e.pointerType === "touch") return;
+      const a = e.target.closest("a.nav-link");
+      if (a) {
+        hoverLink = a;
+        positionMarker(false);
+      }
+    });
+    mainNav.addEventListener("pointerleave", () => {
+      hoverLink = null;
+      positionMarker(false);
+    });
+    mainNav.addEventListener("focusin", () => positionMarker(false));
+    mainNav.addEventListener("focusout", () => positionMarker(false));
+
+    if ("ResizeObserver" in window) {
+      const ro = new ResizeObserver(() => positionMarker(true));
+      ro.observe(mainNav);
+      navLinks.forEach((a) => ro.observe(a));
+    }
+  }
+
+  let navScheduled = false;
+  function updateNavAndFold() {
+    navScheduled = false;
+    const scroll = Math.max(0, window.scrollY);
+    const p = Math.min(1, scroll / 210);
+    const fold = prefersReduced ? Number(scroll > 10) : p * p * (3 - 2 * p);
+    if (bar) bar.style.setProperty("--fold", fold.toFixed(3));
+
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    const frac = maxScroll > 0 ? Math.min(1, scroll / maxScroll) : 0;
+    if (progressBar) progressBar.style.transform = `scaleX(${frac.toFixed(4)})`;
+
+    const threshold = (bar ? bar.offsetHeight : 64) + 80;
+    let activeIdx = 0;
+    navSections.forEach((sec, idx) => {
+      if (sec && sec.getBoundingClientRect().top <= threshold) activeIdx = idx;
+    });
+    if (scroll > 0 && Math.ceil(scroll) >= maxScroll - 4) {
+      activeIdx = navLinks.length - 1;
+    }
+
+    if (navLinks[activeIdx] && currentLink !== navLinks[activeIdx]) {
+      if (currentLink) currentLink.removeAttribute("aria-current");
+      currentLink = navLinks[activeIdx];
+      currentLink.setAttribute("aria-current", "location");
+    }
+    positionMarker(false);
+  }
+
+  function scheduleNav() {
+    if (!navScheduled) {
+      navScheduled = true;
+      requestAnimationFrame(updateNavAndFold);
+    }
+  }
+
+  window.addEventListener("scroll", scheduleNav, { passive: true });
+  window.addEventListener("resize", () => { positionMarker(true); scheduleNav(); });
+  window.addEventListener("load", () => { positionMarker(true); updateNavAndFold(); });
+  updateNavAndFold();
+
+  /* ========================================================================
+     0B. Bidirectional Magnetic Scroll Reveals, Hysteresis Count-Up & Spring Focus
+     ======================================================================== */
+  const rvEls = Array.from(document.querySelectorAll(".rv"));
+  const rvHeroEls = rvEls.filter((el) => el.classList.contains("rv-hero"));
+  const rvBodyEls = rvEls.filter((el) => !el.classList.contains("rv-hero"));
+
+  if (prefersReduced) {
+    rvEls.forEach((el) => el.classList.add("in"));
+  } else {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        rvHeroEls.forEach((el) => el.classList.add("in"));
+      });
+    });
+
+    let rvScheduled = false;
+    function updateMagneticReveals() {
+      rvScheduled = false;
+      const vh = window.innerHeight || 900;
+      const docH = document.documentElement.scrollHeight;
+      const atBottom = window.scrollY + vh >= docH - 28;
+      const HYSTERESIS = 140;
+
+      for (let i = 0; i < rvBodyEls.length; i++) {
+        const el = rvBodyEls[i];
+        const rect = el.getBoundingClientRect();
+        const inView =
+          (rect.top < vh * 0.92 && rect.bottom > vh * 0.06) ||
+          (atBottom && rect.top < vh);
+
+        if (inView) {
+          if (!el.classList.contains("in")) el.classList.add("in");
+        } else if (rect.top > vh + HYSTERESIS) {
+          if (el.classList.contains("in")) el.classList.remove("in");
+          if (el.dataset.rvFrom !== "bottom") el.dataset.rvFrom = "bottom";
+        } else if (rect.bottom < -HYSTERESIS) {
+          if (el.classList.contains("in")) el.classList.remove("in");
+          if (el.dataset.rvFrom !== "top") el.dataset.rvFrom = "top";
+        }
+      }
+    }
+
+    // rAF-batched, with a timer fallback so reveals can never stall if frames are throttled
+    let rvFallback = null;
+    function scheduleReveals() {
+      if (!rvScheduled) {
+        rvScheduled = true;
+        requestAnimationFrame(() => { if (rvScheduled) updateMagneticReveals(); });
+      }
+      clearTimeout(rvFallback);
+      rvFallback = setTimeout(() => { if (rvScheduled) updateMagneticReveals(); }, 160);
+    }
+
+    window.addEventListener("scroll", scheduleReveals, { passive: true });
+    window.addEventListener("resize", scheduleReveals);
+    window.addEventListener("load", updateMagneticReveals);
+    updateMagneticReveals();
+  }
+
+  const countEls = Array.from(document.querySelectorAll(".count-up"));
+  const kpiGrid = document.querySelector(".kpi-grid");
+  if (countEls.length && kpiGrid && !prefersReduced) {
+    let kpiArmed = true;
+    let kpiFirstRun = true;
+
+    function runKpiCount() {
+      const startRatio = kpiFirstRun ? 0.48 : 0.76;
+      const dur = kpiFirstRun ? 760 : 520;
+      kpiFirstRun = false;
+      countEls.forEach((el) => {
+        const target = parseFloat(el.dataset.target);
+        const dec = parseInt(el.dataset.decimals || "0", 10);
+        const startVal = target * startRatio;
+        const t0 = performance.now();
+        function step(now) {
+          const p = Math.min(1, (now - t0) / dur);
+          const e = 1 - Math.pow(1 - p, 3);
+          el.textContent = (startVal + (target - startVal) * e).toFixed(dec);
+          if (p < 1) requestAnimationFrame(step);
+          else el.textContent = target.toFixed(dec);
+        }
+        requestAnimationFrame(step);
+      });
+    }
+
+    function checkKpiHysteresis() {
+      const vh = window.innerHeight || 900;
+      const r = kpiGrid.getBoundingClientRect();
+      if (kpiArmed && r.top < vh * 0.85 && r.bottom > vh * 0.15) {
+        kpiArmed = false;
+        runKpiCount();
+      } else if (!kpiArmed && (r.top > vh + 140 || r.bottom < -140)) {
+        kpiArmed = true;
+      }
+    }
+
+    window.addEventListener("scroll", checkKpiHysteresis, { passive: true });
+    checkKpiHysteresis();
+  }
+
+  // Bidirectional Spring-Cushioned Magnetic Focus for Showcase Stages
+  const scaleEls = Array.from(document.querySelectorAll(".scroll-scale"));
+  const scaleStates = scaleEls.map((el) => ({
+    el,
+    sc: 1,
+    ty: 0,
+    op: 1,
+    initialized: false
+  }));
+  let scaleRafId = null;
+
+  function computeStageTarget(rect, vh) {
+    const fromBottom = Math.max(0, Math.min(1, (vh - rect.top) / (vh * 0.44)));
+    const fromTop = Math.max(0, Math.min(1, rect.bottom / (vh * 0.40)));
+    const vis = Math.min(fromBottom, fromTop);
+    if (vis >= 0.998) return { sc: 1, ty: 0, op: 1 };
+    const e = 1 - Math.pow(1 - vis, 2.35);
+    const dir = fromBottom <= fromTop ? 1 : -1;
+    return {
+      sc: 0.955 + 0.045 * e,
+      ty: dir * (1 - e) * (dir > 0 ? 22 : 18),
+      op: 0.72 + 0.28 * e
+    };
+  }
+
+  function stepScrollScales() {
+    scaleRafId = null;
+    if (prefersReduced) {
+      scaleStates.forEach((s) => {
+        s.el.style.transform = "none";
+        s.el.style.opacity = "1";
+      });
+      return;
+    }
+
+    const vh = window.innerHeight || 900;
+    let needsMore = false;
+    const lerp = 0.17;
+
+    for (let i = 0; i < scaleStates.length; i++) {
+      const s = scaleStates[i];
+      const rect = s.el.getBoundingClientRect();
+      const tgt = computeStageTarget(rect, vh);
+
+      if (!s.initialized) {
+        s.sc = tgt.sc;
+        s.ty = tgt.ty;
+        s.op = tgt.op;
+        s.initialized = true;
+      } else {
+        s.sc += (tgt.sc - s.sc) * lerp;
+        s.ty += (tgt.ty - s.ty) * lerp;
+        s.op += (tgt.op - s.op) * lerp;
+      }
+
+      if (
+        Math.abs(tgt.sc - s.sc) > 0.0004 ||
+        Math.abs(tgt.ty - s.ty) > 0.08 ||
+        Math.abs(tgt.op - s.op) > 0.002
+      ) {
+        needsMore = true;
+      } else {
+        s.sc = tgt.sc;
+        s.ty = tgt.ty;
+        s.op = tgt.op;
+      }
+
+      if (s.sc >= 0.9992 && Math.abs(s.ty) <= 0.12 && s.op >= 0.996) {
+        s.el.style.transform = "none";
+        s.el.style.opacity = "1";
+      } else {
+        s.el.style.transform = `translate3d(0, ${s.ty.toFixed(2)}px, 0) scale(${s.sc.toFixed(4)})`;
+        s.el.style.opacity = s.op.toFixed(3);
+      }
+    }
+
+    if (needsMore) scaleRafId = requestAnimationFrame(stepScrollScales);
+  }
+
+  function scheduleScalePaint() {
+    if (!scaleRafId) scaleRafId = requestAnimationFrame(stepScrollScales);
+  }
+
+  window.addEventListener("scroll", scheduleScalePaint, { passive: true });
+  window.addEventListener("resize", scheduleScalePaint);
+  stepScrollScales();
+
+  /* ========================================================================
+     0C. HERO PURE-BLUE OPTICAL EYE EMBLEM — Anatomical Blink + Micro-Gaze
+     ======================================================================== */
+  (function initHeroEyeEmblem() {
+    const badge = document.getElementById("hero-eye-logo");
+    const clipPath = document.getElementById("hero-eye-clip-path");
+    const fillPath = document.getElementById("hero-eye-fill");
+    const upperPath = document.getElementById("hero-eye-upper");
+    const lowerPath = document.getElementById("hero-eye-lower");
+    const irisGroup = document.getElementById("hero-eye-iris");
+    const gridGroup = document.getElementById("hero-eye-grid");
+    if (!badge || !clipPath || !fillPath || !upperPath || !lowerPath || !irisGroup) return;
+    if (prefersReduced) return;
+
+    let visible = true;
+    let blinkStart = -1;
+    let blinkDur = 340;
+    let nextBlinkAt = performance.now() + 1450;
+    let curOpen = 1;
+    let gx = 0, gy = 0, tx = 0, ty = 0;
+    let lastPointerAt = 0;
+
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((entries) => {
+        visible = entries[0].isIntersecting;
+      }, { threshold: 0.05 });
+      io.observe(badge);
+    }
+
+    function applyAperture(open) {
+      const o = Math.max(0, Math.min(1, open));
+      const yTopCtrl = 23.0 - 16.5 * o;
+      const yTopApex = 22.6 - 19.1 * o;
+      const yBotCtrl = 23.0 + 10.5 * o;
+      const yBotApex = 22.6 + 13.9 * o;
+
+      const dUpper = `M 4 20 C 12 ${yTopCtrl.toFixed(2)} 21.5 ${yTopApex.toFixed(2)} 32 ${yTopApex.toFixed(2)} C 42.5 ${yTopApex.toFixed(2)} 52 ${yTopCtrl.toFixed(2)} 60 20`;
+      const dLower = `M 4 20 C 12 ${yBotCtrl.toFixed(2)} 21.5 ${yBotApex.toFixed(2)} 32 ${yBotApex.toFixed(2)} C 42.5 ${yBotApex.toFixed(2)} 52 ${yBotCtrl.toFixed(2)} 60 20`;
+      const dFull = `${dUpper} C 52 ${yBotCtrl.toFixed(2)} 42.5 ${yBotApex.toFixed(2)} 32 ${yBotApex.toFixed(2)} C 21.5 ${yBotApex.toFixed(2)} 12 ${yBotCtrl.toFixed(2)} 4 20 Z`;
+
+      upperPath.setAttribute("d", dUpper);
+      lowerPath.setAttribute("d", dLower);
+      lowerPath.setAttribute("opacity", (0.88 * Math.pow(o, 0.7)).toFixed(3));
+      clipPath.setAttribute("d", dFull);
+      fillPath.setAttribute("d", dFull);
+    }
+
+    function triggerBlink(now, dur) {
+      blinkStart = now;
+      blinkDur = dur || 340;
+      nextBlinkAt = now + 4400 + Math.random() * 2400;
+    }
+
+    badge.addEventListener("click", () => triggerBlink(performance.now(), 320));
+    badge.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        triggerBlink(performance.now(), 320);
+      }
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!visible) return;
+      const r = badge.getBoundingClientRect();
+      const cx = r.left + r.width * 0.5;
+      const cy = r.top + r.height * 0.5;
+      const dx = (e.clientX - cx) / Math.max(260, window.innerWidth * 0.42);
+      const dy = (e.clientY - cy) / Math.max(200, window.innerHeight * 0.42);
+      const mag = Math.hypot(dx, dy);
+      const s = mag > 1 ? 1 / mag : 1;
+      tx = dx * s * 4.4;
+      ty = dy * s * 2.1;
+      lastPointerAt = performance.now();
+    }, { passive: true });
+
+    function tickEye(now) {
+      requestAnimationFrame(tickEye);
+      if (!visible || document.hidden) return;
+
+      if (now - lastPointerAt > 3200) {
+        const phase = now * 0.00055;
+        tx = Math.sin(phase) * 2.4;
+        ty = Math.cos(phase * 0.8) * 0.7;
+      }
+
+      gx += (tx - gx) * 0.12;
+      gy += (ty - gy) * 0.12;
+      irisGroup.setAttribute("transform", `translate(${gx.toFixed(2)}, ${gy.toFixed(2)})`);
+      if (gridGroup) {
+        gridGroup.setAttribute("transform", `translate(${(gx * 0.35).toFixed(2)}, ${(gy * 0.35).toFixed(2)})`);
+      }
+
+      if (blinkStart < 0 && now >= nextBlinkAt) triggerBlink(now, 350);
+
+      let targetOpen = 1;
+      if (blinkStart >= 0) {
+        const elapsed = now - blinkStart;
+        if (elapsed >= blinkDur) {
+          blinkStart = -1;
+          targetOpen = 1;
+        } else {
+          const p = elapsed / blinkDur;
+          if (p < 0.38) {
+            const c = p / 0.38;
+            targetOpen = 1 - (c * c * (3 - 2 * c));
+          } else if (p < 0.48) {
+            targetOpen = 0;
+          } else {
+            const o = (p - 0.48) / 0.52;
+            targetOpen = 1 - Math.pow(1 - o, 2.4);
+          }
+        }
+      }
+
+      if (Math.abs(targetOpen - curOpen) > 0.002) {
+        curOpen = targetOpen;
+        applyAperture(curOpen);
+      } else if (targetOpen === 1 && curOpen !== 1) {
+        curOpen = 1;
+        applyAperture(1);
+      }
+    }
+
+    requestAnimationFrame(tickEye);
+  })();
+
+  /* ========================================================================
+     1. LIVING FIGURE 1 TEASER — Human Eyes vs. Ocula (Zero redundant chrome)
+     ======================================================================== */
+  (function initLivingTeaser() {
+    const humanCanvas = document.getElementById("teaser-human-canvas");
+    const panoCanvas = document.getElementById("teaser-pano-canvas");
+    const teaserRoot = document.getElementById("hero-teaser");
+    if (!humanCanvas || !panoCanvas || !DATA.teaser) return;
+
+    const hCtx = humanCanvas.getContext("2d");
+    const pCtx = panoCanvas.getContext("2d");
+    const T = DATA.teaser;
+
+    const nodeBtns = document.querySelectorAll("#teaser-timeline .teaser-node");
+    const thumbBtns = document.querySelectorAll("#teaser-thumbs .teaser-thumb");
+    const thumbCanvases = [0, 1, 2, 3].map((i) => document.getElementById(`teaser-thumb-${i}`));
+
+    let humanImg = null;
+    let panoImg = null;
+    let futureImg = null;
+    let stepImgs = [];
+    let visible = true;
+
+    // Interactive state
+    let activeStep = 2; // Opens on rich live horse `t` then smoothly cycles t-2 -> t-1 -> t -> t+1
+    let manualHoverStep = -1;
+    let stepTimer = 0;
+    let curPanoGaze = T.steps[2].panoGaze.slice();
+
+    // Subtle pointer interaction on Human Eyes saccade destination
+    let curSaccade = T.humanSaccade.slice();
+    let tgtSaccade = T.humanSaccade.slice();
+
+    if (teaserRoot && "IntersectionObserver" in window) {
+      const io = new IntersectionObserver((entries) => {
+        visible = entries[0].isIntersecting;
+      }, { threshold: 0.05 });
+      io.observe(teaserRoot);
+    }
+
+    // Precompute concentric log-polar retinal sampling ring offsets (exact Figure 1 look!)
+    const retinalPts = [];
+    const ringRadii = [22, 34, 48, 66, 88, 115, 148, 188, 236, 294, 362, 442, 534];
+    const ringCounts = [14, 18, 22, 24, 26, 26, 26, 26, 24, 24, 22, 20, 18];
+    for (let ri = 0; ri < ringRadii.length; ri++) {
+      const r = ringRadii[ri];
+      const cnt = ringCounts[ri];
+      const offset = (ri % 2) * (Math.PI / cnt);
+      for (let k = 0; k < cnt; k++) {
+        const ang = (k / cnt) * Math.PI * 2 + offset;
+        retinalPts.push({
+          dx: Math.cos(ang) * r,
+          dy: Math.sin(ang) * r,
+          ringNorm: ri / (ringRadii.length - 1),
+          phase: ri * 0.7 + k * 0.37
+        });
+      }
+    }
+
+    function drawBullseye(ctx, x, y, r, isDashed, alpha) {
+      ctx.save();
+      ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+      ctx.shadowColor = "rgba(16, 32, 62, 0.30)";
+      ctx.shadowBlur = 10;
+
+      ctx.fillStyle = isDashed ? "rgba(255, 255, 255, 0.90)" : "#FFFFFF";
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "#2C6EE2";
+      ctx.lineWidth = r * 0.20;
+      if (isDashed) ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.74, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#2C6EE2";
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawArrowhead(ctx, x, y, ang, size, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-size, -size * 0.56);
+      ctx.lineTo(-size * 0.78, 0);
+      ctx.lineTo(-size, size * 0.56);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawHumanEyes(now) {
+      const w = humanCanvas.width;
+      const h = humanCanvas.height;
+      hCtx.clearRect(0, 0, w, h);
+      drawCover(hCtx, humanImg, w, h);
+
+      const gx = T.humanGaze[0] * w;
+      const gy = T.humanGaze[1] * h;
+      const sx = curSaccade[0] * w;
+      const sy = curSaccade[1] * h;
+      const t = now * 0.001;
+
+      // Concentric retinal sampling dots (dense near gaze, sparse in blurred periphery)
+      for (let i = 0; i < retinalPts.length; i++) {
+        const pt = retinalPts[i];
+        const px = gx + pt.dx;
+        const py = gy + pt.dy;
+        if (px < 10 || px > w - 10 || py < 10 || py > h - 10) continue;
+
+        const breath = 1;
+        const dotR = 2.0 + pt.ringNorm * 2.1;
+        const fillA = (0.76 - pt.ringNorm * 0.24) * breath;
+
+        hCtx.fillStyle = `rgba(255, 255, 255, ${fillA.toFixed(3)})`;
+        hCtx.strokeStyle = `rgba(35, 87, 184, ${(0.72 - pt.ringNorm * 0.22).toFixed(3)})`;
+        hCtx.lineWidth = 1.25;
+        hCtx.beginPath();
+        hCtx.arc(px, py, dotR, 0, Math.PI * 2);
+        hCtx.fill();
+        hCtx.stroke();
+      }
+
+      // Sweeping curved saccade arrow (gaze -> saccade target)
+      const cx = (gx + sx) * 0.5 + (sy - gy) * 0.26;
+      const cy = (gy + sy) * 0.5 - (sx - gx) * 0.24;
+
+      hCtx.save();
+      hCtx.lineCap = "round";
+      hCtx.strokeStyle = "rgba(255, 255, 255, 0.90)";
+      hCtx.lineWidth = 8.5;
+      hCtx.beginPath();
+      hCtx.moveTo(gx, gy);
+      hCtx.quadraticCurveTo(cx, cy, sx, sy);
+      hCtx.stroke();
+
+      hCtx.strokeStyle = "#3A7AE6";
+      hCtx.lineWidth = 4.2;
+      hCtx.beginPath();
+      hCtx.moveTo(gx, gy);
+      hCtx.quadraticCurveTo(cx, cy, sx, sy);
+      hCtx.stroke();
+
+      // Gliding luminous pulse flowing FROM previous fixation (sx, sy) UP TO current sharp gaze (gx, gy)
+      const rawU = (t * 0.42) % 1;
+      const pulseU = rawU * rawU * (3 - 2 * rawU);
+      const u1 = 1 - pulseU;
+      const bx = u1 * u1 * sx + 2 * u1 * pulseU * cx + pulseU * pulseU * gx;
+      const by = u1 * u1 * sy + 2 * u1 * pulseU * cy + pulseU * pulseU * gy;
+      hCtx.fillStyle = "rgba(255, 255, 255, 0.95)";
+      hCtx.beginPath();
+      hCtx.arc(bx, by, 4.2, 0, Math.PI * 2);
+      hCtx.fill();
+      hCtx.restore();
+
+      // Target translucent saccade landing ring + primary gaze reticle
+      hCtx.save();
+      hCtx.fillStyle = "rgba(183, 214, 255, 0.36)";
+      hCtx.strokeStyle = "rgba(255, 255, 255, 0.90)";
+      hCtx.lineWidth = 2.6;
+      hCtx.beginPath();
+      hCtx.arc(sx, sy, 23 + Math.sin(t * 2.4) * 1.4, 0, Math.PI * 2);
+      hCtx.fill();
+      hCtx.stroke();
+
+      hCtx.fillStyle = "#4E8AED";
+      hCtx.beginPath();
+      hCtx.arc(sx, sy, 10.5, 0, Math.PI * 2);
+      hCtx.fill();
+      hCtx.restore();
+
+      drawBullseye(hCtx, gx, gy, 17, false, 1);
+
+      // Clean editorial labels matching Figure 1 (`gaze`, `saccade`)
+      hCtx.save();
+      hCtx.font = `italic 500 34px ${SERIF}`;
+      hCtx.shadowColor = "rgba(15, 23, 38, 0.5)";
+      hCtx.shadowBlur = 14;
+      hCtx.fillStyle = "#FFFFFF";
+      hCtx.textAlign = "right";
+      hCtx.fillText("gaze", gx - 26, gy - 14);
+      hCtx.textAlign = "left";
+      hCtx.fillText("saccade", cx + 12, cy - 8);
+      hCtx.restore();
+    }
+
+    function drawOculaPano(now) {
+      const w = panoCanvas.width;
+      const h = panoCanvas.height;
+      pCtx.clearRect(0, 0, w, h);
+      drawCover(pCtx, panoImg, w, h);
+
+      const t = now * 0.001;
+      const curIdx = manualHoverStep >= 0 ? manualHoverStep : activeStep;
+
+      // Translucent luminous blue future horse at t+1 (breathes gently, brightens on step 3!)
+      if (futureImg && futureImg.complete && futureImg.naturalWidth > 0) {
+        const fw = w * 0.20;
+        const fh = fw * (futureImg.naturalHeight / futureImg.naturalWidth);
+        const fx = w * 0.658;
+        const fy = h * 0.252;
+        const baseA = curIdx === 3 ? 0.92 : 0.72;
+        pCtx.save();
+        pCtx.globalAlpha = baseA + Math.sin(t * 2.1) * 0.05;
+        pCtx.drawImage(futureImg, fx, fy, fw, fh);
+        pCtx.restore();
+      }
+
+      // Real curved Cauchy-Moser grid centered smoothly around active gaze!
+      const COLS = 14, ROWS = 5;
+      const grid = MOSER.solveMoserGrid(curPanoGaze[0], curPanoGaze[1], 0.43, w / h, COLS, ROWS);
+      const { pts } = grid;
+      const stride = COLS + 1;
+      const gPx = curPanoGaze[0] * w;
+      const gPy = curPanoGaze[1] * h;
+
+      // Subtle full-frame Moser grid lines
+      pCtx.save();
+      pCtx.lineWidth = 1.1;
+      pCtx.strokeStyle = "rgba(255, 255, 255, 0.42)";
+      pCtx.beginPath();
+      for (let r = 0; r <= ROWS; r++) {
+        for (let c = 0; c <= COLS; c++) {
+          const k = (r * stride + c) * 2;
+          const x = pts[k] * w, y = pts[k + 1] * h;
+          if (c === 0) pCtx.moveTo(x, y); else pCtx.lineTo(x, y);
+        }
+      }
+      for (let c = 0; c <= COLS; c++) {
+        for (let r = 0; r <= ROWS; r++) {
+          const k = (r * stride + c) * 2;
+          const x = pts[k] * w, y = pts[k + 1] * h;
+          if (r === 0) pCtx.moveTo(x, y); else pCtx.lineTo(x, y);
+        }
+      }
+      pCtx.stroke();
+
+      pCtx.restore();
+
+      // Paper-faithful translucent foveal cross around the active gaze
+      const isFutureStep = curIdx === 3;
+      MOSER.drawFoveaCells(pCtx, grid, w, h, curPanoGaze[0], curPanoGaze[1], {
+        fill: isFutureStep ? 0.3 : 0.42,
+        stroke: 0.9,
+        lineWidth: 2,
+        dash: isFutureStep ? [7, 5] : null
+      });
+
+      // Multi-step trajectory arcs faithful to Figure 1 (t-1 -> t solid, t -> t+1 dashed!)
+      const p1x = T.steps[1].panoGaze[0] * w, p1y = T.steps[1].panoGaze[1] * h;
+      const p2x = T.steps[2].panoGaze[0] * w, p2y = T.steps[2].panoGaze[1] * h;
+      const p3x = T.steps[3].panoGaze[0] * w, p3y = T.steps[3].panoGaze[1] * h;
+
+      // Solid curve: t-1 -> t
+      const c12x = (p1x + p2x) * 0.5 + 36;
+      const c12y = (p1y + p2y) * 0.5 - 38;
+      pCtx.save();
+      pCtx.lineCap = "round";
+      pCtx.strokeStyle = "rgba(255, 255, 255, 0.88)";
+      pCtx.lineWidth = 7.5;
+      pCtx.beginPath();
+      pCtx.moveTo(p1x, p1y);
+      pCtx.quadraticCurveTo(c12x, c12y, p2x, p2y);
+      pCtx.stroke();
+
+      pCtx.strokeStyle = "#3A7AE6";
+      pCtx.lineWidth = 3.8;
+      pCtx.beginPath();
+      pCtx.moveTo(p1x, p1y);
+      pCtx.quadraticCurveTo(c12x, c12y, p2x, p2y);
+      pCtx.stroke();
+
+      // Animated marching dashed curve: t -> t+1 predicted gaze
+      const c23x = (p2x + p3x) * 0.5 + 6;
+      const c23y = (p2y + p3y) * 0.5 + 48;
+      pCtx.strokeStyle = "rgba(255, 255, 255, 0.80)";
+      pCtx.lineWidth = 6.5;
+      pCtx.setLineDash([12, 10]);
+      pCtx.lineDashOffset = -t * 28;
+      pCtx.beginPath();
+      pCtx.moveTo(p2x, p2y);
+      pCtx.quadraticCurveTo(c23x, c23y, p3x - 16, p3y + 4);
+      pCtx.stroke();
+
+      pCtx.strokeStyle = "#2C6EE2";
+      pCtx.lineWidth = 3.5;
+      pCtx.beginPath();
+      pCtx.moveTo(p2x, p2y);
+      pCtx.quadraticCurveTo(c23x, c23y, p3x - 16, p3y + 4);
+      pCtx.stroke();
+      pCtx.setLineDash([]);
+
+      const arrAng = Math.atan2(p3y - c23y, p3x - c23x);
+      drawArrowhead(pCtx, p3x - 18, p3y + 3, arrAng, 14, "#2C6EE2");
+      pCtx.restore();
+
+      // Reticles on trajectory points (active step pops crisply!)
+      if (curIdx === 0) {
+        drawBullseye(pCtx, T.steps[0].panoGaze[0] * w, T.steps[0].panoGaze[1] * h, 18, false, 1);
+      }
+      drawBullseye(pCtx, p1x, p1y, curIdx === 1 ? 21 : 16, false, curIdx === 1 ? 1 : 0.84);
+      drawBullseye(pCtx, p2x, p2y, curIdx === 2 ? 22 : 17, false, curIdx === 2 ? 1 : 0.88);
+      drawBullseye(pCtx, p3x, p3y, curIdx === 3 ? 22 : 17, true, curIdx === 3 ? 1 : 0.82);
+    }
+
+    function renderThumbnails() {
+      T.steps.forEach((st, idx) => {
+        const cv = thumbCanvases[idx];
+        const im = stepImgs[idx];
+        if (!cv || !im) return;
+        const c = cv.getContext("2d");
+        const w = cv.width, h = cv.height;
+        const grid = MOSER.solveMoserGrid(st.thumbGaze[0], st.thumbGaze[1], 0.43, w / h, 8, 5);
+
+        drawCover(c, im, w, h);
+
+        // Step t+1 predicted gaze gets Figure 1's iconic cool translucent blue veil!
+        if (st.isFuture) {
+          c.fillStyle = "rgba(221, 236, 255, 0.56)";
+          c.fillRect(0, 0, w, h);
+        }
+
+        const { pts, cols, rows } = grid;
+        const stride = cols + 1;
+        c.save();
+        c.lineWidth = 1.0;
+        c.strokeStyle = st.isFuture ? "rgba(44, 110, 226, 0.46)" : "rgba(255, 255, 255, 0.52)";
+        if (st.isFuture) c.setLineDash([4, 3]);
+        c.beginPath();
+        for (let r = 0; r <= rows; r++) {
+          for (let col = 0; col <= cols; col++) {
+            const k = (r * stride + col) * 2;
+            const x = pts[k] * w, y = pts[k + 1] * h;
+            if (col === 0) c.moveTo(x, y); else c.lineTo(x, y);
+          }
+        }
+        for (let col = 0; col <= cols; col++) {
+          for (let r = 0; r <= rows; r++) {
+            const k = (r * stride + col) * 2;
+            const x = pts[k] * w, y = pts[k + 1] * h;
+            if (r === 0) c.moveTo(x, y); else c.lineTo(x, y);
+          }
+        }
+        c.stroke();
+        c.restore();
+
+        // Paper-style foveal cross on each observation thumbnail
+        const gx = st.thumbGaze[0] * w;
+        const gy = st.thumbGaze[1] * h;
+        MOSER.drawFoveaCells(c, grid, w, h, st.thumbGaze[0], st.thumbGaze[1], {
+          fill: st.isFuture ? 0.3 : 0.46,
+          stroke: 0.9,
+          lineWidth: 1.3,
+          dash: st.isFuture ? [4, 3] : null
+        });
+
+        drawBullseye(c, gx, gy, 13, st.isFuture, 1);
+      });
+    }
+
+    function setActiveVisual(idx) {
+      nodeBtns.forEach((b, i) => b.classList.toggle("active", i === idx));
+      thumbBtns.forEach((b, i) => b.classList.toggle("active", i === idx));
+    }
+
+    function bindStepControls(list) {
+      list.forEach((el) => {
+        const idx = Number(el.dataset.tstep);
+        el.addEventListener("click", () => {
+          activeStep = idx;
+          stepTimer = 0;
+          setActiveVisual(idx);
+        });
+        el.addEventListener("pointerenter", () => {
+          manualHoverStep = idx;
+          setActiveVisual(idx);
+        });
+        el.addEventListener("pointerleave", () => {
+          manualHoverStep = -1;
+          setActiveVisual(activeStep);
+        });
+      });
+    }
+    bindStepControls(nodeBtns);
+    bindStepControls(thumbBtns);
+
+
+    setActiveVisual(activeStep);
+
+    Promise.all([
+      loadImage(T.humanImg),
+      loadImage(T.panoImg),
+      loadImage(T.futureHorseImg),
+      ...T.steps.map((s) => loadImage(s.img))
+    ]).then((res) => {
+      humanImg = res[0];
+      panoImg = res[1];
+      futureImg = res[2];
+      stepImgs = res.slice(3);
+      renderThumbnails();
+      drawHumanEyes(performance.now());
+      drawOculaPano(performance.now());
+      if (teaserRoot) requestAnimationFrame(() => teaserRoot.classList.add("is-ready"));
+    });
+
+    let lastTs = performance.now();
+    function tickTeaser(now) {
+      requestAnimationFrame(tickTeaser);
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      if (!visible || !humanImg || !panoImg || document.hidden) return;
+
+      if (!prefersReduced && manualHoverStep < 0) {
+        stepTimer += dt;
+        if (stepTimer > 2.55) {
+          stepTimer = 0;
+          activeStep = (activeStep + 1) % T.steps.length;
+          setActiveVisual(activeStep);
+        }
+      }
+
+      const curIdx = manualHoverStep >= 0 ? manualHoverStep : activeStep;
+      const tgtG = T.steps[curIdx].panoGaze;
+      curPanoGaze[0] += (tgtG[0] - curPanoGaze[0]) * 0.14;
+      curPanoGaze[1] += (tgtG[1] - curPanoGaze[1]) * 0.14;
+
+      curSaccade[0] += (tgtSaccade[0] - curSaccade[0]) * 0.14;
+      curSaccade[1] += (tgtSaccade[1] - curSaccade[1]) * 0.14;
+
+      drawHumanEyes(now);
+      drawOculaPano(now);
+    }
+    requestAnimationFrame(tickTeaser);
+  })();
+
+  /* ========================================================================
+     2. SECTION 02: INTERACTIVE GAZE LENS (Un-Distorted Slide-80 ROI Crops)
+     ======================================================================== */
+  (function initPlayground() {
+    const srcCanvas = document.getElementById("pg-source-canvas");
+    const warpCanvas = document.getElementById("pg-warped-canvas");
+    const uniCanvas = document.getElementById("pg-uniform-canvas");
+    if (!srcCanvas || !warpCanvas || !uniCanvas) return;
+
+    const srcCtx = srcCanvas.getContext("2d");
+    const warpCtx = warpCanvas.getContext("2d");
+    const uniCtx = uniCanvas.getContext("2d");
+
+    const alphaSlider = document.getElementById("alpha-slider");
+    const alphaVal = document.getElementById("alpha-value");
+    const coordPill = document.getElementById("pg-coord-pill");
+    const densityPill = document.getElementById("pg-density-pill");
+    const roiAlphaBadge = document.getElementById("pg-roi-alpha");
+    const roiDensBadge = document.getElementById("pg-roi-density");
+    const scenePills = document.querySelectorAll("#pg-scene-pills .pill-btn");
+    const presetChips = document.querySelectorAll(".alpha-presets .mini-chip");
+
+    const COLS = 10, ROWS = 6, ENC_W = 160, ENC_H = 96;
+    let sceneKey = "horse";
+    let alpha = 0.43;
+    let curGaze = DATA.playgroundScenes.horse.defaultGaze.slice();
+    let tgtGaze = curGaze.slice();
+    let curImg = null;
+    let curPix = null;
+    let userTouchedPg = false;
+
+    async function setScene(key) {
+      sceneKey = key;
+      const sc = DATA.playgroundScenes[key];
+      scenePills.forEach((b) => b.classList.toggle("active", b.dataset.scene === key));
+      tgtGaze = sc.defaultGaze.slice();
+      curImg = await loadImage(sc.img);
+      curPix = await getPixels(sc.img, 480, 288);
+      drawAll();
+    }
+
+    let srcUnit = fitCanvas(srcCanvas);
+    if ("ResizeObserver" in window) {
+      new ResizeObserver(() => {
+        srcUnit = fitCanvas(srcCanvas);
+        drawAll();
+      }).observe(srcCanvas);
+    }
+
+    function drawAll() {
+      if (!curImg || !curPix) return;
+      const aspect = srcCanvas.width / srcCanvas.height;
+      const grid = MOSER.solveMoserGrid(curGaze[0], curGaze[1], alpha, aspect, COLS, ROWS);
+      const roiBox = MOSER.makeRoiBox(curGaze[0], curGaze[1], 0.32, 0.32);
+
+      MOSER.drawSourceOverlay(srcCtx, curImg, srcCanvas.width, srcCanvas.height, grid, curGaze[0], curGaze[1], {
+        showGrid: true,
+        roiBox,
+        unit: srcUnit,
+        foveaFill: 0.2
+      });
+
+      MOSER.drawFoveatedResampledRegion(
+        warpCtx, curPix, warpCanvas.width, warpCanvas.height, grid, ENC_W, ENC_H, roiBox
+      );
+      MOSER.drawUniformResampledRegion(
+        uniCtx, curImg, uniCanvas.width, uniCanvas.height, ENC_W, ENC_H, roiBox
+      );
+
+      const mult = grid.peakLinear.toFixed(2);
+      if (coordPill) coordPill.textContent = `(${curGaze[0].toFixed(2)}, ${curGaze[1].toFixed(2)})`;
+      if (densityPill) densityPill.textContent = `×${mult} density`;
+      if (roiAlphaBadge) roiAlphaBadge.textContent = `α ${alpha.toFixed(2)}`;
+      if (roiDensBadge) roiDensBadge.textContent = `×${mult} density`;
+    }
+
+    function updateFromPointer(e) {
+      const rect = srcCanvas.getBoundingClientRect();
+      tgtGaze = [
+        Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width)),
+        Math.max(0.06, Math.min(0.94, (e.clientY - rect.top) / rect.height))
+      ];
+    }
+
+    srcCanvas.addEventListener("pointermove", updateFromPointer);
+    srcCanvas.addEventListener("pointerdown", updateFromPointer);
+    scenePills.forEach((b) => b.addEventListener("click", () => { userTouchedPg = true; setScene(b.dataset.scene); }));
+
+    function setAlpha(val) {
+      alpha = Number(val);
+      alphaSlider.value = String(alpha);
+      alphaVal.textContent = alpha.toFixed(2);
+      setRangeFill(alphaSlider);
+      presetChips.forEach((c) => c.classList.toggle("active", Math.abs(Number(c.dataset.alpha) - alpha) < 0.015));
+    }
+    setRangeFill(alphaSlider);
+
+    alphaSlider.addEventListener("input", () => { userTouchedPg = true; setAlpha(alphaSlider.value); drawAll(); });
+    presetChips.forEach((c) => c.addEventListener("click", () => { userTouchedPg = true; setAlpha(c.dataset.alpha); drawAll(); }));
+
+    // Welcome foveation morph on first discovery
+    const pgShell = document.getElementById("playground-shell");
+    srcCanvas.addEventListener("pointerdown", () => { userTouchedPg = true; });
+    srcCanvas.addEventListener("pointermove", () => { userTouchedPg = true; });
+    alphaSlider.addEventListener("input", () => { userTouchedPg = true; });
+
+    if (pgShell && !prefersReduced && "IntersectionObserver" in window) {
+      const pgIO = new IntersectionObserver((entries) => {
+        if (entries[0].isIntersecting) {
+          pgIO.disconnect();
+          if (userTouchedPg) return;
+          const t0 = performance.now();
+          const dur = 1050;
+          curGaze = [0.50, 0.50];
+          tgtGaze = DATA.playgroundScenes[sceneKey].defaultGaze.slice();
+          function morphStep(now) {
+            if (userTouchedPg) return;
+            const p = Math.min(1, (now - t0) / dur);
+            const e = 1 - Math.pow(1 - p, 3);
+            setAlpha((0.43 * e).toFixed(2));
+            drawAll();
+            if (p < 1) requestAnimationFrame(morphStep);
+            else { setAlpha(0.43); drawAll(); }
+          }
+          requestAnimationFrame(morphStep);
+        }
+      }, { threshold: 0.25 });
+      pgIO.observe(pgShell);
+    }
+
+    function tickPg() {
+      const dx = tgtGaze[0] - curGaze[0];
+      const dy = tgtGaze[1] - curGaze[1];
+      if (Math.abs(dx) > 0.0005 || Math.abs(dy) > 0.0005) {
+        curGaze[0] += dx * 0.22;
+        curGaze[1] += dy * 0.22;
+        drawAll();
+      }
+      requestAnimationFrame(tickPg);
+    }
+
+    attachSegThumb(document.getElementById("pg-scene-pills"), ".pill-btn");
+    whenNear(document.getElementById("playground"), () => setScene("horse"));
+    requestAnimationFrame(tickPg);
+  })();
+
+  /* ========================================================================
+     3. SECTION 03: METHOD — Silent Auto-Cycling SVG Pipeline + 3 Tabs
+     ======================================================================== */
+  (function initMethodSection() {
+    const svg = document.getElementById("pipeline-svg");
+    const stepTabs = document.querySelectorAll("#loop-step-tabs .loop-pill");
+    const captionBar = document.getElementById("loop-step-caption");
+    const diagramCard = document.getElementById("loop-diagram-card");
+
+    if (svg) {
+      const NS = "http://www.w3.org/2000/svg";
+      const nodes = Array.from(svg.querySelectorAll(".pipe-node"));
+      const edges = Array.from(svg.querySelectorAll(".pipe-edge"));
+      const cometLayer = document.getElementById("pipe-comets");
+      const deckLayer = document.getElementById("pipe-deck");
+      const progLayer = document.getElementById("pipe-progress");
+      const vtLayer = document.getElementById("pipe-vt");
+      const memLayer = document.getElementById("pipe-mem");
+      const imgA = document.getElementById("pipe-img-a");
+      const imgB = document.getElementById("pipe-img-b");
+      const cellsPath = document.getElementById("pipe-warp-cells");
+      const linesPath = document.getElementById("pipe-warp-lines");
+      const gazeMark = document.getElementById("pipe-gaze");
+      const gazePulse = gazeMark.querySelector(".pipe-gaze-pulse");
+      const wNode = document.getElementById("pipe-w");
+      const wRipple = document.getElementById("pipe-w-ripple");
+      const gNext = document.getElementById("pipe-gnext");
+      const merger = document.getElementById("pipe-merger");
+      const block8 = document.getElementById("pipe-block8");
+      const block14 = document.getElementById("pipe-block14");
+      const qs = Array.from(svg.querySelectorAll(".pipe-q"));
+
+      // ---- One clip = a stream of frame pairs (real Demos clips + their gaze trajectories).
+      // The first two pairs are narrated act by act (01 → 02 → 03, twice, so the loop visibly closes);
+      // in act 04 the rest of the clip streams through, then the frozen LLM answers from 𝒱_T.
+      const CLIPS = ["butterfly", "table_tennis"];
+      const ACT = 3.5;                     // seconds per narrated act
+      const BURST = 0.8;                   // seconds per remaining pair in act 04
+      const REUSE = 7.8;
+      const SEGS = [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [3, 2]]; // [act, pair]
+      const segStart = (i) => i * ACT;
+      const totalT = () => 6 * ACT + REUSE;
+      const BOX = { x: 294, y: 84.5, w: 148, h: 111 };
+      const COLS = 8, ROWS = 8;            // 64 patches
+      const ALPHA = 0.43;
+      const BLUE = "#2c6ee2";
+      const MINT = "#2d765e";
+      const CARD = { w: 100, h: 75 };
+      // Deck anchors: −1 = consumed by 𝒲, 0 = current pair I_t, 1 = next pair I_{t+1} (dashed), 2 = hidden
+      const DECK = [
+        { x: 80, y: 104, s: 0.9, o: 0 },
+        { x: 44, y: 100, s: 1, o: 1 },
+        { x: 62, y: 76, s: 1, o: 0.82 },
+        { x: 80, y: 52, s: 1, o: 0 }
+      ];
+      const VT = { x: 812, y: 98, w: 42, h: 9, gap: 13 };
+      const VT_TONES = ["#abc8fa", "#90b7f7", "#74a2f2", "#5a91ed", "#407ee6"];
+      const MEM = { x: 524, y: 317, w: 9, h: 26, gap: 13 };
+
+      const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+      const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+      const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+      const win = (t, a, b) => clamp01((t - a) / (b - a));
+      const lerp = (a, b, m) => a + (b - a) * m;
+      const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+      const mk = (tag, attrs, parent) => {
+        const e = document.createElementNS(NS, tag);
+        for (const k in attrs) e.setAttribute(k, attrs[k]);
+        if (parent) parent.appendChild(e);
+        return e;
+      };
+
+      let clipIdx = 0;
+      let pairs = [];
+      let cards = [];
+      let dots = [];
+      let T = 0;
+      let lastNow = 0;
+      let act = -1;
+      let inView = false;
+      let rafId = null;
+
+      // ---- Light pulses along wires (glow + core)
+      const comets = {};
+      function comet(id) {
+        if (comets[id]) return comets[id];
+        const src = document.getElementById(id);
+        if (!src || typeof src.getTotalLength !== "function" || !cometLayer) return null;
+        const len = src.getTotalLength();
+        const make = (cls) => mk("path", { d: src.getAttribute("d"), class: cls }, cometLayer);
+        const glow = make("pipe-comet-glow");
+        const core = make("pipe-comet");
+        const dash = Math.min(30, len * 0.55);
+        [glow, core].forEach((p) => (p.style.strokeDasharray = `${dash} ${len + dash}`));
+        comets[id] = { glow, core, len, dash };
+        return comets[id];
+      }
+      function drawComets(list) {
+        const live = new Set();
+        if (!prefersReduced) {
+          list.forEach(([id, col, m]) => {
+            if (!(m > 0 && m < 1)) return;
+            const c = comet(id);
+            if (!c) return;
+            const off = -(-c.dash + ease(m) * (c.len + c.dash));
+            const fade = Math.min(1, Math.min(m, 1 - m) * 6 + 0.2);
+            [c.glow, c.core].forEach((p) => {
+              p.style.strokeDashoffset = off.toFixed(2);
+              p.style.stroke = col;
+            });
+            c.core.style.opacity = fade.toFixed(3);
+            c.glow.style.opacity = (fade * 0.55).toFixed(3);
+            live.add(id);
+          });
+        }
+        Object.keys(comets).forEach((id) => {
+          if (live.has(id)) return;
+          comets[id].core.style.opacity = "0";
+          comets[id].glow.style.opacity = "0";
+        });
+      }
+
+      // ---- Live Moser layout inside the foveated-patches box
+      let warpKey = "";
+      function plusMask(du, dv) {
+        const a = Math.abs(du), b = Math.abs(dv);
+        const d = Math.min(Math.max(a / 2, b), Math.max(a, b / 2));
+        return d <= 0.82 ? 1 : d >= 1.12 ? 0 : 1 - (d - 0.82) / 0.3;
+      }
+      function setWarp(alpha, g) {
+        const key = `${alpha.toFixed(3)}|${g[0].toFixed(4)}|${g[1].toFixed(4)}`;
+        if (key === warpKey) return;
+        warpKey = key;
+        const grid = MOSER.solveMoserGrid(g[0], g[1], Math.max(0.0021, alpha), BOX.w / BOX.h, COLS, ROWS);
+        const pts = grid.pts, st = COLS + 1;
+        const X = (k) => (BOX.x + pts[k] * BOX.w).toFixed(2);
+        const Y = (k) => (BOX.y + pts[k + 1] * BOX.h).toFixed(2);
+        let dl = "";
+        for (let r = 1; r < ROWS; r++) for (let c = 0; c <= COLS; c++) { const k = (r * st + c) * 2; dl += `${c ? "L" : "M"}${X(k)} ${Y(k)}`; }
+        for (let c = 1; c < COLS; c++) for (let r = 0; r <= ROWS; r++) { const k = (r * st + c) * 2; dl += `${r ? "L" : "M"}${X(k)} ${Y(k)}`; }
+        let dc = "";
+        const uv = MOSER.gridCoordOf(grid, g[0], g[1]);
+        if (uv) {
+          for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+            if (plusMask(c + 0.5 - uv[0], r + 0.5 - uv[1]) < 0.5) continue;
+            const a = (r * st + c) * 2, b = a + 2, d = ((r + 1) * st + c) * 2, e = d + 2;
+            dc += `M${X(a)} ${Y(a)}L${X(b)} ${Y(b)}L${X(e)} ${Y(e)}L${X(d)} ${Y(d)}Z`;
+          }
+        }
+        linesPath.setAttribute("d", dl);
+        cellsPath.setAttribute("d", dc);
+        cellsPath.style.opacity = String(clamp01(alpha / ALPHA));
+      }
+
+      // ---- Deck cards (raw frame pairs), progress dots, 𝒱_T rows, memory slots
+      function buildCard(src) {
+        const g = mk("g", { class: "deck-card" }, null);
+        mk("rect", { width: CARD.w, height: CARD.h, rx: 8, fill: "#ffffff", filter: "url(#pipe-shadow)" }, g);
+        mk("image", { href: src, width: CARD.w, height: CARD.h, preserveAspectRatio: "xMidYMid slice", "clip-path": "url(#clip-card-unit)" }, g);
+        const veil = mk("rect", { class: "deck-veil", width: CARD.w, height: CARD.h, rx: 8 }, g);
+        const rim = mk("rect", { class: "deck-rim", width: CARD.w, height: CARD.h, rx: 8 }, g);
+        const dash = mk("rect", { class: "deck-rim is-unseen", width: CARD.w, height: CARD.h, rx: 8 }, g);
+        return { g, veil, rim, dash };
+      }
+      function deckAt(p) {
+        const i = Math.max(0, Math.min(DECK.length - 2, Math.floor(p + 1)));
+        const a = DECK[i], b = DECK[i + 1];
+        const m = clamp01(p + 1 - i);
+        // a consumed card slips toward 𝒲 and is gone quickly
+        const o = p < 0 ? Math.pow(1 + p, 2.2) : lerp(a.o, b.o, m);
+        return { x: lerp(a.x, b.x, m), y: lerp(a.y, b.y, m), s: lerp(a.s, b.s, m), o };
+      }
+
+      const vtRows = [];
+      for (let i = 0; i < VT_TONES.length; i++) {
+        const y = VT.y + i * VT.gap;
+        mk("rect", { class: "pipe-vt-slot", x: VT.x, y, width: VT.w, height: VT.h, rx: 4 }, vtLayer);
+        vtRows.push(mk("rect", { x: VT.x, y, width: 0, height: VT.h, rx: 4, fill: VT_TONES[i] }, vtLayer));
+      }
+      const memFills = [];
+      for (let i = 0; i < 4; i++) {
+        const x = MEM.x + i * MEM.gap;
+        mk("rect", { class: "pipe-mem-well", x, y: MEM.y, width: MEM.w, height: MEM.h, rx: 3.5 }, memLayer);
+        memFills.push(mk("rect", { x: x + 1.5, y: MEM.y + MEM.h - 1.5, width: MEM.w - 3, height: 0, rx: 2.2, fill: "url(#g-mem)" }, memLayer));
+      }
+      // Slot contents after pair k: a time-gated blend of the previous state and new evidence.
+      // (Illustrative levels, deterministic per clip so seeking is exact; empty at episode start.)
+      const memCache = {};
+      function memLevels(k) {
+        if (k < 0) return [0, 0, 0, 0];
+        const key = `${clipIdx}|${k}`;
+        if (memCache[key]) return memCache[key];
+        const prev = memLevels(k - 1);
+        const out = prev.map((v, i) => {
+          const gate = k === 0 ? 0 : 0.3 + 0.35 * hash(clipIdx * 31 + k * 7 + i * 3.1);
+          return gate * v + (1 - gate) * (0.38 + 0.6 * hash(clipIdx * 97 + k * 13 + i * 5.3));
+        });
+        memCache[key] = out;
+        return out;
+      }
+
+      function loadClip(idx) {
+        clipIdx = idx % CLIPS.length;
+        const seq = DATA.trajectories[CLIPS[clipIdx]];
+        pairs = seq.frames.slice(0, VT_TONES.length).map((f) => ({ img: f.img, gaze: f.gaze }));
+        deckLayer.textContent = "";
+        progLayer.textContent = "";
+        // earlier pairs sit on top of later ones
+        cards = pairs.map((p) => buildCard(p.img));
+        for (let i = cards.length - 1; i >= 0; i--) deckLayer.appendChild(cards[i].g);
+        const cx = 103, gap = 10;
+        dots = pairs.map((_, i) => mk("circle", { class: "pipe-dot", cx: cx + (i - (pairs.length - 1) / 2) * gap, cy: 196, r: 2.4 }, progLayer));
+        warpKey = "";
+      }
+
+      function setAct(a) {
+        if (a === act) return;
+        act = a;
+        stepTabs.forEach((t, i) => t.classList.toggle("active", i === a));
+        nodes.forEach((n) => {
+          const on = (n.dataset.nodeStep || "").split(" ").includes(String(a));
+          n.classList.toggle("focused", on);
+          n.classList.toggle("dimmed", !on);
+        });
+        edges.forEach((e) => {
+          const on = (e.dataset.edgeStep || "").split(" ").includes(String(a));
+          const mint = e.classList.contains("mint");
+          e.classList.toggle("active-blue", on && !mint);
+          e.classList.toggle("active-mint", on && mint);
+          e.setAttribute("marker-end", on ? (mint ? "url(#arr-mint)" : "url(#arr-blue)") : "url(#arr-muted)");
+        });
+        const info = DATA.loopSteps[a];
+        if (captionBar && info) {
+          const html = `<p>${info.html.replace(/\s*—/g, "⁠—")}</p>`;
+          if (captionBar.innerHTML.trim() !== html) {
+            captionBar.innerHTML = html;
+            pulseSwap(captionBar);
+          }
+        }
+      }
+
+      const segOf = (t) => Math.min(SEGS.length - 1, Math.floor(t / ACT));
+
+      function render(t) {
+        const n = pairs.length;
+        const si = segOf(t);
+        const [a, pair] = SEGS[si];
+        const tau = t - segStart(si);
+        const C = [];
+
+        // Stream state for the pair currently in flight
+        let k, adv, mix, glide, alpha, markO, rowFill, um, wLit = false, armed = false, rip = 0, pulse = 0;
+        let lit8 = false, lit14 = false, litM = false, gOn = false;
+
+        if (a < 3) {
+          k = pair;
+          adv = a === 0 ? ease(win(tau, 0, 0.8)) : 1;
+          mix = a === 0 ? ease(win(tau, 1.35, 1.85)) : 1;
+          glide = a === 0 ? ease(win(tau, 1.45, 2.35)) : 1;
+          alpha = k === 0 && a === 0 ? ALPHA * ease(win(tau, 1.5, 2.5)) : ALPHA;
+          markO = k === 0 && a === 0 ? win(tau, 1.45, 1.85) : 1;
+          rowFill = a === 1 ? easeOut(win(tau, 2.3, 2.85)) : a === 2 ? 1 : 0;
+          um = a === 2 ? ease(win(tau, 1.0, 1.75)) : 0;
+          if (a === 0) {
+            wLit = tau > 1.0 && tau < 1.5;
+            armed = k > 0 && tau < 1.05;
+            pulse = win(tau, 2.3, 3.0);
+            C.push(["pe-frames-w", BLUE, win(tau, 0.55, 1.15)], ["pe-w-patches", BLUE, win(tau, 1.12, 1.55)]);
+          } else if (a === 1) {
+            lit8 = tau > 0.6 && tau < 1.4;
+            lit14 = tau > 0.85 && tau < 1.65;
+            litM = tau > 1.8 && tau < 2.35;
+            C.push(["pe-patches-enc", BLUE, win(tau, 0.15, 0.7)], ["pe-enc-merger", BLUE, win(tau, 1.5, 1.95)], ["pe-merger-vt", BLUE, win(tau, 1.95, 2.4)]);
+          } else {
+            lit8 = lit14 = tau < 0.85;
+            gOn = tau > 1.75;
+            armed = tau > 2.65;
+            rip = win(tau, 2.6, 3.3);
+            C.push(["pe-b8-pred", MINT, win(tau, 0.2, 0.95)], ["pe-b14-pred", MINT, win(tau, 0.3, 1.15)], ["pe-pred-w", BLUE, win(tau, 1.75, 2.7)]);
+          }
+        } else {
+          // Act 04: the remaining pairs stream through quickly, then the questions arrive
+          const nb = n - 2;
+          const j = Math.min(nb - 1, Math.floor(tau / BURST));
+          const b = tau < nb * BURST ? tau - j * BURST : BURST;
+          k = 2 + j;
+          adv = ease(win(b, 0, 0.3));
+          mix = ease(win(b, 0.18, 0.4));
+          glide = ease(win(b, 0.2, 0.5));
+          alpha = ALPHA;
+          markO = 1;
+          rowFill = easeOut(win(b, 0.48, 0.72));
+          um = ease(win(b, 0.5, 0.76));
+          wLit = b > 0.12 && b < 0.3;
+          C.push(["pe-frames-w", BLUE, win(b, 0.02, 0.16)], ["pe-w-patches", BLUE, win(b, 0.14, 0.26)],
+                 ["pe-patches-enc", BLUE, win(b, 0.27, 0.39)], ["pe-enc-merger", BLUE, win(b, 0.38, 0.47)],
+                 ["pe-merger-vt", BLUE, win(b, 0.46, 0.56)]);
+          lit8 = b > 0.36 && b < 0.5;
+          lit14 = b > 0.4 && b < 0.54;
+          const q0 = nb * BURST + 0.35;
+          let qm = 0;
+          qs.forEach((q, i) => {
+            const s = q0 + i * 1.05;
+            q.classList.toggle("on", tau > s + 0.5);
+            if (tau > s && tau < s + 0.55) qm = win(tau, s, s + 0.55);
+          });
+          C.push(["pe-vt-llm", BLUE, qm]);
+        }
+        if (a < 3) qs.forEach((q) => q.classList.remove("on"));
+
+        // Deck: card i sits at depth (i − k + 1 − adv)
+        cards.forEach((c, i) => {
+          const p = i - k + 1 - adv;
+          const vis = p > -1 && p < 2;
+          c.g.style.display = vis ? "" : "none";
+          if (!vis) return;
+          const q = deckAt(p);
+          c.g.setAttribute("transform", `translate(${q.x.toFixed(2)} ${q.y.toFixed(2)}) scale(${q.s.toFixed(4)})`);
+          c.g.style.opacity = q.o.toFixed(3);
+          const unseen = clamp01(p);
+          c.veil.style.opacity = unseen.toFixed(3);
+          c.dash.style.opacity = unseen.toFixed(3);
+          c.rim.style.opacity = (1 - unseen).toFixed(3);
+        });
+        const cur = adv > 0.5 ? k : k - 1;
+        dots.forEach((d, i) => {
+          d.classList.toggle("is-done", i < cur);
+          d.classList.toggle("is-current", i === cur);
+        });
+
+        // Foveated patches: the new pair fades in and the gaze glides to g_t
+        const prev = k > 0 ? pairs[k - 1] : null;
+        const now = pairs[k];
+        if (imgA.getAttribute("href") !== (prev ? prev.img : now.img)) imgA.setAttribute("href", prev ? prev.img : now.img);
+        if (imgB.getAttribute("href") !== now.img) imgB.setAttribute("href", now.img);
+        imgA.style.opacity = prev ? "1" : "0";
+        imgB.style.opacity = mix.toFixed(3);
+        const g0 = prev ? prev.gaze : now.gaze;
+        const g = [lerp(g0[0], now.gaze[0], glide), lerp(g0[1], now.gaze[1], glide)];
+        setWarp(alpha, g);
+        linesPath.style.opacity = prev ? "1" : mix.toFixed(3);
+        gazeMark.setAttribute("transform", `translate(${(BOX.x + g[0] * BOX.w).toFixed(2)} ${(BOX.y + g[1] * BOX.h).toFixed(2)})`);
+        gazeMark.style.opacity = markO.toFixed(3);
+        const pl = pulse > 0 && pulse < 1;
+        gazePulse.style.opacity = pl ? ((1 - pulse) * 0.8).toFixed(3) : "0";
+        gazePulse.setAttribute("r", (7.6 + pulse * 13).toFixed(2));
+
+        // 𝒱_T: one row per encoded pair, never discarded
+        vtRows.forEach((r, i) => {
+          const f = i < k ? 1 : i === k ? rowFill : 0;
+          r.setAttribute("width", (VT.w * f).toFixed(2));
+          r.style.opacity = f > 0 ? Math.min(1, f * 3).toFixed(3) : "0";
+        });
+
+        // Recurrent memory: previous state blends with the new pair's features
+        const L0 = memLevels(k - 1), L1 = memLevels(k);
+        memFills.forEach((m, i) => {
+          const h = (MEM.h - 3) * lerp(L0[i], L1[i], um);
+          m.setAttribute("y", (MEM.y + MEM.h - 1.5 - h).toFixed(2));
+          m.setAttribute("height", h.toFixed(2));
+        });
+
+        // 𝒲 flashes as a pair passes; it holds g_{t+1} once the predictor sends it
+        wNode.classList.toggle("lit", wLit);
+        wNode.classList.toggle("armed", armed);
+        const rp = rip > 0 && rip < 1;
+        wRipple.style.opacity = rp ? ((1 - rip) * 0.75).toFixed(3) : "0";
+        wRipple.setAttribute("r", (24 + rip * 22).toFixed(2));
+        gNext.classList.toggle("on", gOn);
+        block8.classList.toggle("lit", lit8);
+        block14.classList.toggle("lit", lit14);
+        merger.classList.toggle("lit", litM);
+
+        drawComets(C);
+        setAct(a);
+      }
+
+      // Settled moment shown for each act under reduced motion
+      const actPose = (i) => (i < 3 ? segStart(i) + ACT - 0.05 : totalT() - 0.05);
+      const actStart = (i) => (i < 3 ? segStart(i) : segStart(6));
+
+      function fadeIn() {
+        svg.classList.remove("is-seeking");
+        void svg.getBoundingClientRect();
+        svg.classList.add("is-seeking");
+      }
+      function seek(i) {
+        T = prefersReduced ? actPose(i) : actStart(i) + 0.001;
+        fadeIn();
+        render(T);
+      }
+
+      function loop(now) {
+        rafId = null;
+        if (!inView || document.hidden) { lastNow = 0; return; }
+        const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
+        lastNow = now;
+        T += dt;
+        if (T >= totalT()) {
+          loadClip(clipIdx + 1);
+          T = 0;
+          fadeIn();
+        }
+        render(T);
+        rafId = requestAnimationFrame(loop);
+      }
+      function wake() {
+        if (!rafId && inView && !prefersReduced) { lastNow = 0; rafId = requestAnimationFrame(loop); }
+      }
+
+      if (diagramCard && "IntersectionObserver" in window) {
+        new IntersectionObserver((entries) => {
+          const was = inView;
+          inView = entries[0].isIntersecting;
+          if (inView && !was && !prefersReduced) T = segStart(segOf(T)); // replay the current act on arrival
+          wake();
+        }, { threshold: 0.2 }).observe(diagramCard);
+      } else {
+        inView = true;
+      }
+      document.addEventListener("visibilitychange", wake);
+
+      stepTabs.forEach((tab) => tab.addEventListener("click", () => { seek(Number(tab.dataset.loopStep)); wake(); }));
+      nodes.forEach((nd) => nd.addEventListener("click", () => {
+        seek(Number((nd.dataset.nodeStep || "0").split(" ")[0]));
+        wake();
+      }));
+
+      attachSegThumb(document.getElementById("loop-step-tabs"), ".loop-pill");
+      loadClip(0);
+      T = prefersReduced ? actPose(0) : 0;
+      render(T);
+      wake();
+    }
+
+    attachSegThumb(document.querySelector(".method-tab-list"), ".method-tab");
+    const mTabs = document.querySelectorAll(".method-tab");
+    const mPanels = document.querySelectorAll(".method-panel");
+    mTabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const key = tab.dataset.methodTab;
+        mTabs.forEach((t) => {
+          t.classList.toggle("active", t === tab);
+          t.setAttribute("aria-selected", String(t === tab));
+        });
+        mPanels.forEach((p) => p.classList.toggle("active", p.dataset.methodPanel === key));
+      });
+    });
+  })();
+
+  /* ========================================================================
+     4. SECTION 04: AUTONOMOUS GAZE DEMOS (Video-Ready + Twin-Square ROI)
+     ======================================================================== */
+  (function initTrajectoryConsole() {
+    const srcCanvas = document.getElementById("traj-source-canvas");
+    const encCanvas = document.getElementById("traj-encoder-canvas");
+    if (!srcCanvas || !encCanvas) return;
+
+    const srcCtx = srcCanvas.getContext("2d");
+    const encCtx = encCanvas.getContext("2d");
+
+    const seqPills = document.querySelectorAll("#traj-pills .console-pill");
+    const videoStage = document.getElementById("traj-video-stage");
+    const videoPlayer = document.getElementById("traj-video-player");
+    const dualStage = document.getElementById("traj-dual-stage");
+    const scrubberBar = document.getElementById("traj-scrubber-bar");
+    const rangeInput = document.getElementById("traj-range");
+    const tickBtns = document.querySelectorAll("#traj-ticks .tick-btn");
+    const tagEl = document.getElementById("traj-behavior-tag");
+    const descEl = document.getElementById("traj-description");
+    const captionBox = document.getElementById("traj-caption-box");
+
+    // ≈64 patches on 4:3 frames (9 × 7 = 63) with 16-px patches → 144 × 112 encoder buffer
+    const COLS = 9, ROWS = 7, ENC_W = 144, ENC_H = 112;
+    let seqKey = "table_tennis";
+    let hasVideo = false;
+    let isDragging = false;
+    let playhead = 0;
+    let frameImgs = [];
+    let framePix = [];
+    let lastKey = "";
+    let loadToken = 0;
+
+    let srcUnit = fitCanvas(srcCanvas);
+    let encUnit = fitCanvas(encCanvas);
+    if ("ResizeObserver" in window) {
+      const ro = new ResizeObserver(() => {
+        srcUnit = fitCanvas(srcCanvas);
+        encUnit = fitCanvas(encCanvas);
+        lastKey = "";
+        renderTraj();
+      });
+      ro.observe(srcCanvas);
+      ro.observe(encCanvas);
+    }
+
+    async function loadSequence(key) {
+      seqKey = key;
+      const token = ++loadToken;
+      const seq = DATA.trajectories[key];
+      seqPills.forEach((p) => p.classList.toggle("active", p.dataset.seq === key));
+      if (tagEl) tagEl.textContent = `${seq.tag.replace(/[.\s]+$/, "")}.`;
+      // word joiner keeps an em dash from starting a line
+      if (descEl) descEl.textContent = seq.description.replace(/\s*—/g, "\u2060—");
+      pulseSwap(captionBox);
+
+      // Drop-in MP4 support: set `video` on a clip in data.js to show the native player
+      if (seq.video && videoStage && videoPlayer) {
+        hasVideo = true;
+        videoStage.hidden = false;
+        if (dualStage) dualStage.hidden = true;
+        if (scrubberBar) scrubberBar.hidden = true;
+        videoPlayer.src = seq.video;
+        videoPlayer.play().catch(() => {});
+        return;
+      }
+
+      hasVideo = false;
+      if (videoStage) videoStage.hidden = true;
+      if (videoPlayer) videoPlayer.pause();
+      if (dualStage) dualStage.hidden = false;
+      if (scrubberBar) scrubberBar.hidden = false;
+
+      playhead = 0;
+      if (rangeInput) {
+        rangeInput.value = "0";
+        setRangeFill(rangeInput);
+      }
+
+      const imgs = await Promise.all(seq.frames.map((f) => loadImage(f.img)));
+      if (token !== loadToken) return; // a newer clip was chosen while loading
+      frameImgs = imgs;
+      framePix = imgs.map((im) => MOSER.getSourcePixels(im, 440, 330));
+      lastKey = "";
+      renderTraj();
+    }
+
+    // Chip pair drawn on a crop (mirrors the DOM .roi-chip badges in section 02)
+    function drawCropChips(c, x, y, u, chips) {
+      c.save();
+      c.font = `500 ${12 * u}px ${SANS}`;
+      c.textBaseline = "middle";
+      let cx = x;
+      const h = 24 * u;
+      chips.forEach(([text, bg, fg]) => {
+        const w = c.measureText(text).width + 20 * u;
+        c.fillStyle = bg;
+        c.beginPath();
+        c.roundRect(cx, y, w, h, h / 2);
+        c.fill();
+        c.fillStyle = fg;
+        c.fillText(text, cx + 10 * u, y + h / 2 + 0.5 * u);
+        cx += w + 6 * u;
+      });
+      c.restore();
+    }
+
+    function drawRoiCompare(grid, roiBox, idx, peak) {
+      const W = encCanvas.width;
+      const H = encCanvas.height;
+      const u = encUnit;
+      encCtx.clearRect(0, 0, W, H);
+
+      const gap = 14 * u;
+      const r = 14 * u;
+      let box, x1, y1, x2, y2;
+      if (H > W * 1.25) {
+        // Column beside the frame: top crop flush with its top edge, bottom crop with its bottom edge
+        box = Math.floor(Math.min(W, (H - gap) / 2));
+        x1 = x2 = W - box;
+        y1 = 0;
+        y2 = H - box;
+      } else {
+        box = Math.floor(Math.min((W - gap) / 2, H));
+        x1 = Math.round((W - (box * 2 + gap)) / 2);
+        x2 = x1 + box + gap;
+        y1 = y2 = Math.round((H - box) / 2);
+      }
+
+      const paint = (x, y, fn) => {
+        encCtx.save();
+        encCtx.beginPath();
+        encCtx.roundRect(x, y, box, box, r);
+        encCtx.clip();
+        encCtx.translate(x, y);
+        fn();
+        encCtx.restore();
+      };
+      paint(x1, y1, () => MOSER.drawFoveatedResampledRegion(encCtx, framePix[idx], box, box, grid, ENC_W, ENC_H, roiBox));
+      paint(x2, y2, () => MOSER.drawUniformResampledRegion(encCtx, frameImgs[idx], box, box, ENC_W, ENC_H, roiBox));
+
+      // Rims: Ocula carries the accent, Uniform a quiet hairline
+      encCtx.save();
+      encCtx.lineWidth = 2 * u;
+      encCtx.strokeStyle = "rgba(44, 110, 226, 0.92)";
+      encCtx.beginPath();
+      encCtx.roundRect(x1 + u, y1 + u, box - 2 * u, box - 2 * u, r - u);
+      encCtx.stroke();
+      encCtx.lineWidth = u;
+      encCtx.strokeStyle = "rgba(16, 25, 39, 0.1)";
+      encCtx.beginPath();
+      encCtx.roundRect(x2 + 0.5 * u, y2 + 0.5 * u, box - u, box - u, r);
+      encCtx.stroke();
+      encCtx.restore();
+
+      const inset = 12 * u;
+      drawCropChips(encCtx, x1 + inset, y1 + inset, u, [[`Ocula · ×${peak.toFixed(2)} density`, "rgba(0, 0, 0, 0.48)", "#ffffff"]]);
+      drawCropChips(encCtx, x2 + inset, y2 + inset, u, [["Uniform · ×1.00 density", "rgba(0, 0, 0, 0.48)", "#ffffff"]]);
+    }
+
+    function renderTraj() {
+      const seq = DATA.trajectories[seqKey];
+      if (!seq || hasVideo || frameImgs.length < 5) return;
+
+      const idx = Math.min(4, Math.floor(playhead + 0.001));
+      const frac = Math.min(1, Math.max(0, playhead - idx));
+      const fr = seq.frames[idx];
+
+      const settle = Math.min(1, frac / 0.28);
+      const ease = 1 - Math.pow(1 - settle, 3);
+      const gx = fr.prev ? fr.prev[0] + (fr.gaze[0] - fr.prev[0]) * ease : fr.gaze[0];
+      const gy = fr.prev ? fr.prev[1] + (fr.gaze[1] - fr.prev[1]) * ease : fr.gaze[1];
+
+      tickBtns.forEach((b, i) => b.classList.toggle("active", i === idx));
+
+      // Only repaint when something visible changed (gaze settles within ~0.5 s per step)
+      const key = `${seqKey}|${idx}|${gx.toFixed(4)}|${gy.toFixed(4)}|${srcCanvas.width}|${encCanvas.width}`;
+      if (key === lastKey) return;
+      lastKey = key;
+
+      const w = srcCanvas.width;
+      const h = srcCanvas.height;
+      const u = srcUnit;
+      const grid = MOSER.solveMoserGrid(gx, gy, 0.43, w / h, COLS, ROWS);
+      const roiBox = MOSER.makeRoiBox(gx, gy, 0.3, 0.4);
+
+      MOSER.drawSourceOverlay(srcCtx, frameImgs[idx], w, h, grid, gx, gy, {
+        showGrid: true,
+        roiBox,
+        prevGaze: fr.prev,
+        teacherTarget: fr.teacher,
+        unit: u,
+        foveaFill: 0.36
+      });
+      const tLabel = fr.t.replace(/^t\+([\d.]+)s$/, "t + $1 s");
+      drawSmallOverlayBadge(srcCtx, `${tLabel} · ${fr.note}`, 12 * u, h - 36 * u, u);
+
+      drawRoiCompare(grid, roiBox, idx, grid.peakLinear);
+    }
+
+    seqPills.forEach((p) => p.addEventListener("click", () => loadSequence(p.dataset.seq)));
+
+    if (rangeInput) {
+      rangeInput.addEventListener("pointerdown", () => { isDragging = true; });
+      window.addEventListener("pointerup", () => { isDragging = false; });
+      rangeInput.addEventListener("input", () => {
+        playhead = parseFloat(rangeInput.value);
+        setRangeFill(rangeInput);
+        renderTraj();
+      });
+    }
+
+    tickBtns.forEach((b) => {
+      b.addEventListener("click", () => {
+        playhead = Number(b.dataset.tidx) + 0.35;
+        if (rangeInput) {
+          rangeInput.value = String(Math.min(4, playhead));
+          setRangeFill(rangeInput);
+        }
+        renderTraj();
+      });
+    });
+
+    const trajShell = document.getElementById("traj-console-shell");
+    let trajVisible = false;
+    if (trajShell && "IntersectionObserver" in window) {
+      const tIO = new IntersectionObserver((entries) => {
+        trajVisible = entries[0].isIntersecting;
+      }, { threshold: 0.12 });
+      tIO.observe(trajShell);
+    } else {
+      trajVisible = true;
+    }
+
+    let lastTs = performance.now();
+    function loopTraj(ts) {
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      if (!prefersReduced && !hasVideo && !isDragging && trajVisible && !document.hidden && frameImgs.length === 5) {
+        playhead += dt * 0.56;
+        if (playhead >= 4.99) playhead = 0;
+        if (rangeInput) {
+          rangeInput.value = String(Math.min(4, playhead));
+          setRangeFill(rangeInput);
+        }
+        renderTraj();
+      }
+      requestAnimationFrame(loopTraj);
+    }
+
+    attachSegThumb(document.getElementById("traj-pills"), ".console-pill");
+    whenNear(document.getElementById("trajectories"), () => loadSequence("table_tennis"));
+    requestAnimationFrame(loopTraj);
+  })();
+
+  /* ========================================================================
+     5. SECTION 05: VIEWPORT-TRIGGERED PROCEDURAL SVG CHARTS (No Replay Chrome)
+     ======================================================================== */
+  (function initCharts() {
+    const benchTabsEl = document.getElementById("benchmark-tabs");
+    const benchSvgWrap = document.getElementById("benchmark-svg-container");
+    const benchSub = document.getElementById("bench-subtitle");
+    const filterBtns = document.querySelectorAll("#bench-filter-seg .seg-btn");
+    const effSvgWrap = document.getElementById("efficiency-svg-container");
+    const budSvgWrap = document.getElementById("budget-svg-container");
+    const budPills = document.querySelectorAll("#budget-setting-pills .b-pill");
+    const budTakeaway = document.getElementById("budget-takeaway");
+
+    if (!benchTabsEl || !benchSvgWrap) return;
+
+    // One palette for every chart
+    const C = {
+      ours: "#2c6ee2",
+      oursInk: "#2357b8",
+      pruning: "#d1d1d6",     // every baseline bar
+      grid: "#e3e3e8",
+      ink: "#1d1d1f",
+      ink2: "#424245",
+      ink3: "#6e6e73",
+      ink4: "#86868b",
+      pos: "#2d765e",
+      neg: "#a74a35"
+    };
+    const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+    let activeBench = "perception";
+    let activeFilter = "qwen8b";
+    const benchFoot = document.getElementById("bench-footnote");
+
+    DATA.benchmarks.forEach((b) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bench-tab" + (b.id === activeBench ? " active" : "");
+      btn.textContent = b.name;
+      btn.addEventListener("click", () => {
+        activeBench = b.id;
+        benchTabsEl.querySelectorAll(".bench-tab").forEach((x) => x.classList.toggle("active", x === btn));
+        renderBenchmarkChart();
+      });
+      benchTabsEl.appendChild(btn);
+    });
+
+    filterBtns.forEach((b) => {
+      b.addEventListener("click", () => {
+        activeFilter = b.dataset.filter;
+        filterBtns.forEach((x) => x.classList.toggle("active", x === b));
+        renderBenchmarkChart();
+      });
+    });
+
+    function growBars(wrap, sel, attrs) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          wrap.querySelectorAll(sel).forEach((el) => {
+            attrs.forEach((a) => el.setAttribute(a, el.dataset[a]));
+          });
+        });
+      });
+    }
+
+    // Grouped by how each family reaches the shared token budget, so the 256-patch pruning
+    // methods never interleave with the 64-patch ones. A patch column shows what each one encodes.
+    // Phones get a compact layout drawn at the card's own width instead of a sideways scroll.
+    function renderBenchmarkChart() {
+      const meta = DATA.benchmarks.find((x) => x.id === activeBench);
+      const is4B = activeFilter === "qwen4b";
+      const rows = (is4B ? DATA.results4B : DATA.results8B)[activeBench];
+      const ours = rows.find((r) => r.group === "ours");
+      const groups = DATA.benchGroups
+        .map((g) => ({ ...g, rows: rows.filter((r) => r.group === g.id).sort((a, b) => b.val - a.val) }))
+        .filter((g) => g.rows.length);
+
+      benchSub.textContent = `${meta.name} · ${meta.cat} · ${meta.questions}${is4B ? " · Qwen3-VL-4B" : ""}`;
+      if (benchFoot) {
+        benchFoot.textContent = is4B
+          ? "Controlled comparison with a separately trained Qwen3-VL-4B model at 64 patches and 16 LLM visual tokens per frame pair. Δ is Ocula minus each method, in points."
+          : "All methods share a nominal budget of 16 LLM visual tokens per frame pair. Δ is Ocula minus each method, in points. Dashed line: Dense Uniform, 256 patches and 4× tokens.";
+      }
+
+      const wrapW = benchSvgWrap.clientWidth || 1040;
+      const narrow = wrapW < 640;
+      benchNarrowW = narrow ? Math.round(wrapW) : 0;
+
+      const showDense = !is4B;
+      const vals = rows.map((r) => r.val);
+      if (showDense) vals.push(meta.dense);
+      const minV = Math.max(0, Math.floor((Math.min(...vals) - (narrow ? 6 : 4)) / 5) * 5);
+      const maxV = Math.min(100, Math.ceil((Math.max(...vals) + (narrow ? 1 : 3)) / 5) * 5);
+
+      const W = narrow ? Math.max(300, Math.round(wrapW)) : 1040;
+      const PX = narrow ? 0 : 16;
+      const nameX = PX + (narrow ? 8 : 12);
+      const pNumR = narrow ? 120 : 260;       // right edge of the patch counts
+      const x0 = narrow ? 132 : 346;
+      const x1 = narrow ? W - 50 : W - 132;
+      const dX = W - PX - (narrow ? 6 : 12);  // right edge of the Δ column
+      const oursH = narrow ? 36 : 40, rowH = narrow ? 30 : 32, headH = narrow ? 56 : 46;
+      const fs = narrow ? 12.5 : 13;
+      const top = 30;
+      const xs = (v) => x0 + ((v - minV) / Math.max(1, maxV - minV)) * (x1 - x0);
+      const refX = showDense ? xs(meta.dense) : -1e9;
+      const tickStep = maxV - minV > (narrow ? 20 : 40) ? 10 : 5;
+      const P_MAX = 256, P_W = 54;
+
+      let y = top;
+      let svg = "";
+      let gridSvg = "";
+      let barIdx = 0;
+
+      // grid + dense reference are drawn per block, so they never cross a group heading
+      function blockGrid(y0, y1) {
+        for (let tv = minV; tv <= maxV + 1e-6; tv += tickStep) {
+          gridSvg += `<line x1="${xs(tv)}" y1="${y0}" x2="${xs(tv)}" y2="${y1}" stroke="${C.grid}" stroke-width="1"/>`;
+        }
+        if (showDense) {
+          gridSvg += `<line x1="${refX}" y1="${y0}" x2="${refX}" y2="${y1}" stroke="#aeaeb2" stroke-width="1.25" stroke-dasharray="3 4" stroke-linecap="round"/>`;
+        }
+      }
+
+      function row(r, yy, h) {
+        const isOurs = r.group === "ours";
+        const mid = yy + h / 2;
+        const bw = Math.max(4, xs(r.val) - x0);
+        const barH = narrow ? (isOurs ? 20 : 16) : (isOurs ? 22 : 18);
+        const delay = `${barIdx * 26}ms`;
+        let out = "";
+        out += `<text class="ch-t" x="${nameX}" y="${mid + 4.5}" font-size="${fs}" font-weight="${isOurs ? 600 : 500}" fill="${isOurs ? C.ink : C.ink2}">${isOurs && narrow ? "Ocula" : r.method}</text>`;
+        out += `<text class="ch-n" x="${pNumR}" y="${mid + 4}" text-anchor="end" font-size="${narrow ? 11.5 : 12}" font-weight="${isOurs ? 600 : 500}" fill="${isOurs ? C.oursInk : C.ink3}">${r.patches}</text>`;
+        if (!narrow) {
+          const pw = Math.max(3, (r.patches / P_MAX) * P_W);
+          out += `<rect class="anim-bar" x="${pNumR + 10}" y="${mid - 3}" width="0" data-width="${pw.toFixed(1)}" height="6" rx="3" fill="${isOurs ? C.ours : "#c7c7cc"}" style="transition: width 700ms ${EASE} ${delay}"/>`;
+        }
+        out += `<rect class="anim-bar" x="${x0}" y="${mid - barH / 2}" width="0" data-width="${bw.toFixed(1)}" height="${barH}" rx="${barH / 2 - 3}" fill="${isOurs ? C.ours : C.pruning}" style="transition: width 760ms ${EASE} ${delay}"/>`;
+
+        if (narrow && bw >= 46) {
+          // compact: the value sits inside the bar end
+          out += `<text class="ch-n" x="${x0 + bw - 6}" y="${mid + 4}" text-anchor="end" font-size="11" font-weight="${isOurs ? 700 : 600}" fill="${isOurs ? "#ffffff" : C.ink}">${r.val.toFixed(2)}</text>`;
+        } else {
+          // value just past the bar end; a tile-coloured mask breaks the dense line behind it
+          const vx = x0 + bw + (narrow ? 6 : 10);
+          out += `<rect class="${isOurs ? "ch-mask-ours" : "ch-mask"}" x="${vx - 5}" y="${mid - 9.5}" width="${narrow ? 42 : isOurs ? 52 : 50}" height="19" rx="5"/>`;
+          out += `<text class="ch-n" x="${vx}" y="${mid + 4.5}" font-size="${narrow ? 11 : 13}" font-weight="${isOurs ? 700 : 500}" fill="${isOurs ? C.oursInk : C.ink}">${r.val.toFixed(2)}</text>`;
+        }
+
+        if (isOurs) {
+          out += `<text class="ch-n" x="${dX}" y="${mid + 4.5}" text-anchor="end" font-size="${fs}" font-weight="600" fill="${C.ink4}">—</text>`;
+        } else {
+          const d = Math.round((ours.val - r.val) * 100) / 100;
+          const sign = d > 0 ? `+${d.toFixed(2)}` : d < 0 ? `−${Math.abs(d).toFixed(2)}` : "0.00";
+          const col = d > 0 ? C.pos : d < 0 ? C.neg : C.ink3;
+          out += `<text class="ch-n" x="${dX}" y="${mid + 4.5}" text-anchor="end" font-size="${narrow ? 12 : 13}" font-weight="600" fill="${col}">${sign}</text>`;
+        }
+        barIdx++;
+        return out;
+      }
+
+      // Column heads
+      svg += `<text class="ch-t" x="${pNumR}" y="${top - 12}" text-anchor="end" font-size="11" font-weight="600" fill="${C.ink4}">Patches</text>`;
+      svg += `<text class="ch-t" x="${x0}" y="${top - 12}" font-size="11" font-weight="600" fill="${C.ink4}">${narrow ? "Accuracy" : "Accuracy (%)"}</text>`;
+      svg += `<text class="ch-t" x="${dX}" y="${top - 12}" text-anchor="end" font-size="11" font-weight="600" fill="${C.ink4}">${narrow ? "Δ" : "Ocula Δ"}</text>`;
+      if (showDense && !narrow) {
+        svg += `<text class="ch-n" x="${refX}" y="${top - 12}" text-anchor="middle" font-size="11" font-weight="600" fill="${C.ink3}">Dense · ${meta.dense.toFixed(2)}</text>`;
+      }
+
+      // Ocula
+      svg += `<rect x="${PX}" y="${y}" width="${W - 2 * PX}" height="${oursH}" rx="11" fill="rgba(44,110,226,0.065)"/>`;
+      blockGrid(y, y + oursH);
+      svg += row(ours, y, oursH);
+      y += oursH;
+
+      groups.forEach((g) => {
+        svg += `<line x1="${PX}" y1="${y + 14}" x2="${W - PX}" y2="${y + 14}" stroke="${C.grid}" stroke-width="1"/>`;
+        if (narrow) {
+          svg += `<text class="ch-t" x="${nameX}" y="${y + 33}" font-size="12.5" font-weight="600" fill="${C.ink}">${g.name}</text>`;
+          svg += `<text class="ch-t" x="${nameX}" y="${y + 49}" font-size="11.5" fill="${C.ink4}">${g.noteShort || g.note}</text>`;
+        } else {
+          svg += `<text class="ch-t" x="${nameX}" y="${y + 37}" font-size="12.5"><tspan font-weight="600" fill="${C.ink}">${g.name}</tspan><tspan dx="10" font-weight="400" fill="${C.ink4}">${g.note}</tspan></text>`;
+        }
+        y += headH;
+        const y0 = y;
+        g.rows.forEach((r) => {
+          svg += row(r, y, rowH);
+          y += rowH;
+        });
+        blockGrid(y0 + 2, y - 2);
+      });
+
+      // Axis
+      y += 6;
+      for (let tv = minV; tv <= maxV + 1e-6; tv += tickStep) {
+        svg += `<text class="ch-n" x="${xs(tv)}" y="${y + 14}" text-anchor="middle" font-size="11" fill="${C.ink4}">${tv.toFixed(0)}</text>`;
+      }
+      const H = y + 22;
+
+      benchSvgWrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${meta.name} accuracy by method family">${gridSvg}${svg}</svg>`;
+      growBars(benchSvgWrap, ".anim-bar", ["width"]);
+    }
+
+    // Phones: the compact layout is drawn at the card's width, so redraw when that width changes
+    let benchNarrowW = 0;
+    if ("ResizeObserver" in window) {
+      let rzT = 0;
+      new ResizeObserver(() => {
+        clearTimeout(rzT);
+        rzT = setTimeout(() => {
+          const w = Math.round(benchSvgWrap.clientWidth);
+          const narrowNow = w < 640;
+          if (narrowNow ? w !== benchNarrowW : benchNarrowW !== 0) renderBenchmarkChart();
+        }, 120);
+      }).observe(benchSvgWrap);
+    }
+
+    // Same row grammar as the accuracy chart: Ocula pinned and tinted, names left, a patch column
+    function renderEfficiencyChart(animate) {
+      if (!effSvgWrap) return;
+      const order = ["ours", "uniform", "pruning", "dense"];
+      const names = { ours: "Ocula (Ours)", uniform: "Uniform", pruning: "Token pruning", dense: "Dense Uniform" };
+      const rows = order.map((t) => DATA.efficiency.find((d) => d.type === t)).filter(Boolean);
+      const W = Math.max(300, Math.min(446, Math.round(effSvgWrap.clientWidth || 446)));
+      const PX = 0;
+      const colP = W < 420 ? 112 : 136, x0 = W < 420 ? 150 : 182, x1 = W - 64;
+      const top = 26, rowH = 40;
+      const maxG = 240;
+      const H = top + rows.length * rowH + 4;
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Visual GFLOPs per frame pair">`;
+      svg += `<text class="ch-t" x="${colP + 24}" y="${top - 12}" text-anchor="end" font-size="11" font-weight="600" fill="${C.ink4}">Patches</text>`;
+      svg += `<text class="ch-t" x="${x0}" y="${top - 12}" font-size="11" font-weight="600" fill="${C.ink4}">GFLOPs per frame pair</text>`;
+      rows.forEach((d, idx) => {
+        const y = top + idx * rowH;
+        const mid = y + rowH / 2;
+        const isOurs = d.type === "ours";
+        const bw = (d.gflops / maxG) * (x1 - x0);
+        const barH = isOurs ? 22 : 18;
+        if (isOurs) svg += `<rect x="${PX}" y="${y}" width="${W - 2 * PX}" height="${rowH}" rx="11" fill="rgba(44,110,226,0.065)"/>`;
+        svg += `<text class="ch-t" x="${PX + 12}" y="${mid + 4.5}" font-size="13" font-weight="${isOurs ? 600 : 500}" fill="${isOurs ? C.ink : C.ink2}">${names[d.type]}</text>`;
+        svg += `<text class="ch-n" x="${colP + 24}" y="${mid + 4}" text-anchor="end" font-size="12" font-weight="${isOurs ? 600 : 500}" fill="${isOurs ? C.oursInk : C.ink3}">${d.patches}</text>`;
+        svg += `<rect class="eff-bar" x="${x0}" y="${mid - barH / 2}" width="${animate ? 0 : bw.toFixed(1)}" data-width="${bw.toFixed(1)}" height="${barH}" rx="${barH / 2 - 3}" fill="${isOurs ? C.ours : C.pruning}" style="transition: width 820ms ${EASE} ${idx * 70}ms"/>`;
+        svg += `<text class="ch-n" x="${x0 + bw + 10}" y="${mid + 4.5}" font-size="13" font-weight="${isOurs ? 700 : 500}" fill="${isOurs ? C.oursInk : C.ink}">${d.gflops.toFixed(1)}</text>`;
+      });
+      svg += `</svg>`;
+      effSvgWrap.innerHTML = svg;
+      if (animate) growBars(effSvgWrap, ".eff-bar", ["width"]);
+    }
+
+    let activeBudgetIdx = 1;
+    function renderBudgetChart(bIdx) {
+      if (!budSvgWrap) return;
+      activeBudgetIdx = bIdx;
+      budPills.forEach((p) => p.classList.toggle("active", Number(p.dataset.bidx) === bIdx));
+      const setting = DATA.budgetSettings[bIdx];
+      if (budTakeaway) {
+        budTakeaway.textContent = "";
+        if (setting.lead) {
+          const b = document.createElement("strong");
+          b.textContent = setting.lead;
+          budTakeaway.append(b, " ");
+        }
+        budTakeaway.append(setting.takeaway);
+      }
+
+      const W = 540, H = 232;
+      const padL = 32, padR = 8, padT = 30, padB = 32;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const n = 8;
+      const groupW = plotW / n;
+      const baseY = padT + plotH;
+      const lo = 20, span = 72;
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ocula versus fixed Center across eight benchmarks">`;
+      svg += `<rect x="${W - 176}" y="5" width="9" height="9" rx="2.5" fill="${C.ours}"/>`;
+      svg += `<text class="ch-t" x="${W - 162}" y="13" font-size="12" font-weight="600" fill="${C.ink}">Ocula</text>`;
+      svg += `<rect x="${W - 108}" y="5" width="9" height="9" rx="2.5" fill="${C.pruning}"/>`;
+      svg += `<text class="ch-t" x="${W - 94}" y="13" font-size="12" font-weight="500" fill="${C.ink2}">Fixed Center</text>`;
+
+      [30, 50, 70, 90].forEach((val) => {
+        const y = padT + plotH * (1 - (val - lo) / span);
+        svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${C.grid}" stroke-width="1"/>`;
+        svg += `<text class="ch-n" x="${padL - 8}" y="${y + 3.5}" text-anchor="end" font-size="11" fill="${C.ink4}">${val}</text>`;
+      });
+
+      const barW = 16;
+      for (let i = 0; i < n; i++) {
+        const cx = padL + groupW * (i + 0.5);
+        const oVal = setting.ocula[i];
+        const cVal = setting.center[i];
+        const oH = Math.max(4, plotH * ((oVal - lo) / span));
+        const cH = Math.max(4, plotH * ((cVal - lo) / span));
+        const oY = baseY - oH;
+        const cY = baseY - cH;
+
+        svg += `<rect class="bud-bar" x="${cx - barW - 1.5}" y="${baseY}" height="0" data-y="${cY.toFixed(1)}" data-height="${cH.toFixed(1)}" width="${barW}" rx="4" fill="${C.pruning}" style="transition: y 700ms ${EASE} ${i * 34}ms, height 700ms ${EASE} ${i * 34}ms"/>`;
+        svg += `<rect class="bud-bar" x="${cx + 1.5}" y="${baseY}" height="0" data-y="${oY.toFixed(1)}" data-height="${oH.toFixed(1)}" width="${barW}" rx="4" fill="${C.ours}" style="transition: y 740ms ${EASE} ${i * 34 + 40}ms, height 740ms ${EASE} ${i * 34 + 40}ms"/>`;
+
+        const diff = oVal - cVal;
+        const dStr = diff > 0 ? `+${diff.toFixed(1)}` : diff.toFixed(1);
+        const dCol = diff > 0 ? C.pos : diff < 0 ? C.neg : C.ink3;
+        svg += `<text class="ch-n" x="${cx}" y="${Math.min(oY, cY) - 6}" text-anchor="middle" font-size="11" font-weight="600" fill="${dCol}">${dStr}</text>`;
+        svg += `<text class="ch-t" x="${cx}" y="${H - 11}" text-anchor="middle" font-size="11" font-weight="500" fill="${C.ink3}">${DATA.budgetBenchShort[i]}</text>`;
+      }
+
+      svg += `</svg>`;
+      budSvgWrap.innerHTML = svg;
+      growBars(budSvgWrap, ".bud-bar", ["y", "height"]);
+    }
+
+    budPills.forEach((p) => p.addEventListener("click", () => renderBudgetChart(Number(p.dataset.bidx))));
+
+    attachSegThumb(benchTabsEl, ".bench-tab");
+    attachSegThumb(document.getElementById("bench-filter-seg"), ".seg-btn");
+    attachSegThumb(document.getElementById("budget-setting-pills"), ".b-pill");
+
+    renderBenchmarkChart();
+    renderEfficiencyChart(false);
+    renderBudgetChart(1);
+
+    if (!prefersReduced) {
+      const chartTriggers = [
+        { el: document.getElementById("benchmark-chart-card"), armed: true, run: () => renderBenchmarkChart() },
+        { el: document.getElementById("efficiency-chart-card"), armed: true, run: () => renderEfficiencyChart(true) },
+        { el: document.getElementById("budget-chart-card"), armed: true, run: () => renderBudgetChart(activeBudgetIdx) }
+      ].filter((t) => t.el);
+
+      function checkChartsHysteresis() {
+        const vh = window.innerHeight || 900;
+        chartTriggers.forEach((t) => {
+          const r = t.el.getBoundingClientRect();
+          if (t.armed && r.top < vh * 0.84 && r.bottom > vh * 0.14) {
+            t.armed = false;
+            t.run();
+          } else if (!t.armed && (r.top > vh + 140 || r.bottom < -140)) {
+            t.armed = true;
+          }
+        });
+      }
+
+      window.addEventListener("scroll", checkChartsHysteresis, { passive: true });
+      checkChartsHysteresis();
+    }
+  })();
+
+  /* ========================================================================
+     5B. FILM — Grows toward the viewport as it scrolls in and starts playing
+     muted; "Video" links jump here and play from the top with sound.
+     ======================================================================== */
+  (function initFilm() {
+    const stage = document.getElementById("film-stage");
+    const shell = document.getElementById("film-shell");
+    const video = document.getElementById("film-video");
+    if (!stage || !shell || !video) return;
+    const toggle = document.getElementById("film-toggle");
+    const muteBtn = document.getElementById("film-mute");
+    const fsBtn = document.getElementById("film-fs");
+    const ring = document.getElementById("film-ring");
+    const links = document.querySelectorAll("[data-film-link]");
+    const teaser = document.getElementById("hero-teaser");
+    const bar = document.getElementById("navbar");
+
+    const POSTER_T = 2.65; // the poster is this exact frame, so autoplay hands off invisibly
+    const RING_C = 141.372;
+    const conn = navigator.connection || {};
+    const canAutoplay = !prefersReduced && !conn.saveData;
+
+    let started = false; // has playback ever been set up
+    let userPaused = false; // an explicit pause beats scroll-driven autoplay
+    let holdUntil = 0; // ignore scroll-pausing while a "Video" link is scrolling us in
+    let inView = false;
+    let idleTimer = 0;
+    let ringRaf = 0;
+
+    /* ---------- state ---------- */
+    const setState = (st) => {
+      shell.dataset.state = st;
+      toggle.setAttribute("aria-label", st === "playing" ? "Pause" : st === "ended" ? "Replay" : "Play");
+    };
+    const syncMuted = () => {
+      shell.classList.toggle("is-muted", video.muted);
+      muteBtn.setAttribute("aria-label", video.muted ? "Turn sound on" : "Mute");
+    };
+    const paintRing = () => {
+      const d = video.duration || 68;
+      const p = Math.min(1, (video.currentTime || 0) / d);
+      ring.style.strokeDashoffset = (RING_C * (1 - p)).toFixed(2);
+    };
+    const ringLoop = () => {
+      paintRing();
+      if (!video.paused) ringRaf = requestAnimationFrame(ringLoop);
+    };
+
+    // Controls stay up while the film is a muted preview; once someone is
+    // watching with sound they get out of the way after a moment of stillness.
+    const wake = () => {
+      shell.classList.remove("is-idle");
+      clearTimeout(idleTimer);
+      if (!video.paused && !video.muted) {
+        idleTimer = setTimeout(() => shell.classList.add("is-idle"), 2400);
+      }
+    };
+
+    const seek = (t) => {
+      if (video.readyState >= 1) {
+        try { video.currentTime = t; } catch (_) {}
+      } else {
+        video.addEventListener("loadedmetadata", () => {
+          try { video.currentTime = t; } catch (_) {}
+        }, { once: true });
+      }
+    };
+
+    const play = () => {
+      const p = video.play();
+      if (p && p.catch) {
+        p.catch(() => {
+          if (!video.muted) {
+            // Sound was refused by the autoplay policy: keep going without it
+            video.muted = true;
+            syncMuted();
+            video.play().catch(() => setState("paused"));
+          } else {
+            setState("paused"); // e.g. Low Power Mode: fall back to a play button
+          }
+        });
+      }
+    };
+
+    const autoStart = () => {
+      if (!started) {
+        started = true;
+        seek(POSTER_T);
+      }
+      play();
+    };
+
+    const playFromTop = (withSound) => {
+      started = true;
+      userPaused = false;
+      seek(0);
+      if (withSound) video.muted = false;
+      syncMuted();
+      play();
+    };
+
+    /* ---------- media events ---------- */
+    video.addEventListener("play", () => {
+      setState("playing");
+      cancelAnimationFrame(ringRaf);
+      ringLoop();
+      wake();
+    });
+    video.addEventListener("playing", () => {
+      shell.classList.add("is-live");
+      setState("playing");
+    });
+    video.addEventListener("pause", () => {
+      if (video.ended) return;
+      setState("paused");
+      shell.classList.remove("is-idle");
+      clearTimeout(idleTimer);
+      paintRing();
+    });
+    video.addEventListener("ended", () => {
+      setState("ended");
+      shell.classList.remove("is-idle");
+      clearTimeout(idleTimer);
+      paintRing();
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fsEl === video) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    });
+    video.addEventListener("seeked", paintRing);
+    video.addEventListener("volumechange", () => { syncMuted(); wake(); });
+
+    /* ---------- controls ---------- */
+    toggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const st = shell.dataset.state;
+      if (st === "ended") playFromTop(false);
+      else if (video.paused) { userPaused = false; started ? play() : autoStart(); }
+      else { userPaused = true; video.pause(); }
+    });
+    muteBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      video.muted = !video.muted;
+      syncMuted();
+      if (!video.muted && video.paused && shell.dataset.state !== "ended") {
+        userPaused = false;
+        started ? play() : autoStart();
+      }
+    });
+    fsBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (video.requestFullscreen) video.requestFullscreen().catch(() => {});
+      else if (video.webkitRequestFullscreen) video.webkitRequestFullscreen();
+      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+      if (video.paused && shell.dataset.state !== "ended") { userPaused = false; started ? play() : autoStart(); }
+    });
+    // Native controls only while the film owns the whole screen
+    const onFs = () => {
+      video.controls = (document.fullscreenElement || document.webkitFullscreenElement) === video;
+      syncMuted();
+    };
+    document.addEventListener("fullscreenchange", onFs);
+    document.addEventListener("webkitfullscreenchange", onFs);
+
+    // Tapping the picture: first tap turns the sound on, after that it pauses/plays
+    shell.addEventListener("click", (e) => {
+      if (e.target.closest(".film-ctrl")) return;
+      const st = shell.dataset.state;
+      if (st === "ended") { playFromTop(!video.muted); return; }
+      if (video.muted) {
+        video.muted = false;
+        syncMuted();
+        if (video.paused) { userPaused = false; started ? play() : autoStart(); }
+        wake();
+        return;
+      }
+      if (video.paused) { userPaused = false; started ? play() : autoStart(); }
+      else { userPaused = true; video.pause(); }
+    });
+    shell.addEventListener("pointermove", wake);
+    shell.addEventListener("pointerleave", () => {
+      if (video.paused || video.muted) return;
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => shell.classList.add("is-idle"), 600);
+    });
+    shell.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        const d = video.duration || 64;
+        video.currentTime = Math.max(0, Math.min(d, video.currentTime + (e.key === "ArrowRight" ? 5 : -5)));
+        wake();
+      }
+    });
+
+    /* ---------- "Video" links: jump here and play from the top with sound ---------- */
+    const scrollToFilm = () => {
+      const vh = window.innerHeight || 900;
+      const barH = bar ? bar.offsetHeight : 0;
+      const r = stage.getBoundingClientRect();
+      const gap = Math.max(0, (vh - barH - r.height) / 2);
+      const top = window.scrollY + r.top - barH - gap;
+      window.scrollTo({ top: Math.max(0, top), behavior: prefersReduced ? "auto" : "smooth" });
+    };
+    links.forEach((a) =>
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        holdUntil = performance.now() + 1800;
+        playFromTop(true); // inside the click, so browsers allow sound
+        scrollToFilm();
+        // If the scroll was interrupted before the film arrived, don't keep playing off-screen
+        setTimeout(() => { if (!inView && !video.paused) video.pause(); }, 1900);
+      })
+    );
+
+    /* ---------- scroll: autoplay in view, pause out of view ---------- */
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(
+        (entries) => {
+          entries.forEach((en) => {
+            const r = en.intersectionRatio;
+            const fs = document.fullscreenElement || document.webkitFullscreenElement;
+            if (r >= 0.55) {
+              inView = true;
+              if (canAutoplay && video.paused && !userPaused && shell.dataset.state !== "ended") autoStart();
+            } else if (r < 0.3) {
+              inView = false;
+              if (!video.paused && !fs && performance.now() > holdUntil) video.pause();
+            }
+          });
+        },
+        { threshold: [0, 0.3, 0.55, 0.8] }
+      ).observe(stage);
+
+      // Start buffering a little before it arrives, but never before the page itself
+      // has finished loading (the film sits right under the hero and would otherwise
+      // compete with the teaser images for bandwidth).
+      const armPreload = () =>
+        new IntersectionObserver(
+          (entries, obs) => {
+            if (entries.some((en) => en.isIntersecting)) {
+              video.preload = "auto";
+              obs.disconnect();
+            }
+          },
+          { rootMargin: "0px 0px 50% 0px" }
+        ).observe(stage);
+      if (document.readyState === "complete") armPreload();
+      else window.addEventListener("load", armPreload, { once: true });
+    }
+
+    /* ---------- scroll-linked growth ---------- */
+    let sCur = null;
+    let sRaf = 0;
+    const targetScale = () => {
+      const vh = window.innerHeight || 900;
+      const r = stage.getBoundingClientRect(); // stage itself is never transformed
+      const ref = teaser ? teaser.getBoundingClientRect().width : r.width;
+      const s0 = Math.max(0.72, Math.min(0.94, ref / r.width));
+      const barH = bar ? bar.offsetHeight : 0;
+      const settled = barH + Math.max(0, (vh - barH - r.height) / 2); // top when centred
+      const p = Math.max(0, Math.min(1, (vh - r.top) / Math.max(1, vh - settled)));
+      const e = p * p * (3 - 2 * p); // smoothstep
+      return s0 + (1 - s0) * e;
+    };
+    const stepScale = () => {
+      sRaf = 0;
+      const tgt = targetScale();
+      sCur = sCur == null ? tgt : sCur + (tgt - sCur) * 0.2;
+      if (Math.abs(tgt - sCur) < 0.0005) sCur = tgt;
+      shell.style.setProperty("--film-s", sCur.toFixed(4));
+      const moving = sCur !== tgt;
+      shell.classList.toggle("is-scrolling", moving);
+      if (moving) sRaf = requestAnimationFrame(stepScale);
+    };
+    const kickScale = () => { if (!sRaf) sRaf = requestAnimationFrame(stepScale); };
+    if (!prefersReduced) {
+      window.addEventListener("scroll", kickScale, { passive: true });
+      window.addEventListener("resize", kickScale);
+      stepScale();
+    }
+
+    if (!canAutoplay) setState("paused"); // show the play button up front
+    syncMuted();
+    paintRing();
+  })();
+
+  /* ========================================================================
+     6. CITATION — One-Click Copy BibTeX
+     ======================================================================== */
+  (function initCite() {
+    const copyBtn = document.getElementById("copy-bibtex-btn");
+    const copyLbl = document.getElementById("copy-bibtex-label");
+    const bib = document.getElementById("bibtex-block");
+    if (copyBtn && bib) {
+      copyBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(bib.textContent);
+        } catch (_) {
+          const ta = document.createElement("textarea");
+          ta.value = bib.textContent;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        }
+        copyLbl.textContent = "Copied";
+        copyBtn.classList.add("is-copied");
+        clearTimeout(copyBtn._t);
+        copyBtn._t = setTimeout(() => {
+          copyLbl.textContent = "Copy";
+          copyBtn.classList.remove("is-copied");
+        }, 1800);
+      });
+    }
+  })();
+})();

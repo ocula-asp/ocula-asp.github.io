@@ -1,0 +1,426 @@
+/* ==========================================================================
+   Ocula Verified Paper Data (tables/main_results.tex, efficiency.tex,
+   placement.tex, app_budget.tex, app_qwen4b.tex, figures/assets/*)
+   ========================================================================== */
+
+window.OCULA_DATA = {
+  // Living Figure 1 Teaser (Human Eyes vs. Ocula panoramic motion composite + 4 timeline steps)
+  teaser: {
+    humanImg: "assets/img/teaser/human_fovea.jpg",
+    panoImg: "assets/img/teaser/ocula_pano.jpg",
+    futureHorseImg: "assets/img/teaser/future_horse.png",
+    humanGaze: [0.585, 0.352],
+    humanSaccade: [0.768, 0.492],
+    // Coordinates aligned to ocula_pano.jpg (2718x905) & individual horse_0..3 frames
+    steps: [
+      {
+        label: "t − 2",
+        img: "assets/img/scenes/horse_0.jpg",
+        panoGaze: [0.235, 0.36],
+        thumbGaze: [0.50, 0.50],
+        isFuture: false
+      },
+      {
+        label: "t − 1",
+        img: "assets/img/scenes/horse_1.jpg",
+        panoGaze: [0.460, 0.165],
+        thumbGaze: [0.49, 0.34],
+        isFuture: false
+      },
+      {
+        label: "t",
+        img: "assets/img/scenes/horse_2.jpg",
+        panoGaze: [0.628, 0.515],
+        thumbGaze: [0.49, 0.44],
+        isFuture: false
+      },
+      {
+        label: "t + 1",
+        img: "assets/img/scenes/horse_3.jpg",
+        panoGaze: [0.770, 0.505],
+        thumbGaze: [0.52, 0.48],
+        isFuture: true
+      }
+    ]
+  },
+
+  // Section 02 Interactive Playground Scenes
+  playgroundScenes: {
+    horse: {
+      name: "Horse Jump",
+      img: "assets/img/scenes/horse_2.jpg",
+      defaultGaze: [0.47, 0.42],
+      saccadePoints: [[0.50, 0.50], [0.47, 0.36], [0.52, 0.48], [0.64, 0.47], [0.44, 0.42]]
+    },
+    flute: {
+      name: "Flute Recital",
+      img: "assets/img/scenes/flute.jpg",
+      defaultGaze: [0.68, 0.37],
+      saccadePoints: [[0.50, 0.50], [0.68, 0.37], [0.49, 0.34], [0.65, 0.40], [0.10, 0.25]]
+    },
+    elk: {
+      name: "Elk & Apple",
+      img: "assets/img/scenes/elk.jpg",
+      defaultGaze: [0.80, 0.67],
+      saccadePoints: [[0.50, 0.50], [0.80, 0.67], [0.46, 0.41], [0.84, 0.72], [0.60, 0.38]]
+    },
+    skier: {
+      name: "Alpine Skier",
+      img: "assets/img/scenes/skier.jpg",
+      defaultGaze: [0.31, 0.61],
+      saccadePoints: [[0.50, 0.50], [0.31, 0.61], [0.30, 0.36], [0.35, 0.74], [0.22, 0.65]]
+    },
+    motorcycle: {
+      name: "Dirt Road Rider",
+      img: "assets/img/scenes/motorcycle.jpg",
+      defaultGaze: [0.19, 0.66],
+      saccadePoints: [[0.50, 0.50], [0.19, 0.66], [0.19, 0.60], [0.36, 0.56], [0.19, 0.71]]
+    }
+  },
+
+  // Section 03 Closed-Loop Pipeline Step Explanations
+  loopSteps: [
+    {
+      badge: "Step 01",
+      title: "Foveated Resampling",
+      html: "<strong>Foveated resampling.</strong> Frame pairs arrive as a stream. Each pair passes through the warp <span class=\"math-var\"><span class=\"math-script\">𝒲</span></span>, which redistributes its 64 patches around the gaze <span class=\"math-var\">g<sub>t</sub></span> chosen one step earlier: dense near the gaze, coarse but complete elsewhere."
+    },
+    {
+      badge: "Step 02",
+      title: "Single Sparse Encoder Pass",
+      html: "<strong>One sparse encoder pass.</strong> The LoRA-adapted Qwen3-VL ViT encodes only those 64 patches (<span class=\"mono-inline\">55.5 GFLOPs</span>). The 2×2 merger emits 16 tokens <span class=\"math-var\">Z<sub>t</sub></span>, appended to the clip representation <span class=\"math-var\"><span class=\"math-script\">𝒱</span><sub>T</sub></span>."
+    },
+    {
+      badge: "Step 03",
+      title: "Recurrent Gaze Prediction",
+      html: "<strong>Recurrent gaze prediction.</strong> Block 8 &amp; 14 features update 4 time-gated memory slots and a gaze-history map. From what it has seen so far, the <span class=\"mono-inline\">2.72M</span>-parameter predictor (<span class=\"mono-inline\">0.9 ms</span>) sends <span class=\"math-var\">g<sub>t+1</sub></span> back to the warp."
+    },
+    {
+      badge: "Step 04",
+      title: "Question-Independent Reuse",
+      html: "<strong>Question-independent reuse.</strong> Acquisition never sees a question. Once the clip is encoded, the frozen LLM answers every question from the same <span class=\"math-var\"><span class=\"math-script\">𝒱</span><sub>T</sub></span>: visual tokens, source positions and timestamps."
+    }
+  ],
+
+
+  // Section 04 Autonomous Gaze Demos (5 real benchmark sequences; set `video: "assets/video/xxx.mp4"` on any clip to swap in exported MP4 seamlessly)
+  trajectories: {
+    table_tennis: {
+      benchmark: "Video-MME",
+      title: "Table Tennis Rally",
+      tag: "Long saccade & revisit",
+      video: null,
+      description: "Ocula alternates between the near player and far player across successive 0.6 s pairs—bringing each strike into fine view while retaining full court context for trajectory tracking.",
+      frames: [
+        { t: "t",      img: "assets/img/seq/table_tennis_0.jpg", gaze: [0.58, 0.57], prev: [0.43, 0.14], teacher: [0.58, 0.56], note: "Fixates on near player receiving serve" },
+        { t: "t+0.6s", img: "assets/img/seq/table_tennis_1.jpg", gaze: [0.56, 0.67], prev: [0.42, 0.16], teacher: [0.56, 0.67], note: "Local refinement onto paddle contact" },
+        { t: "t+1.2s", img: "assets/img/seq/table_tennis_2.jpg", gaze: [0.39, 0.23], prev: [0.55, 0.68], teacher: [0.46, 0.19], note: "Long saccade up to far player return" },
+        { t: "t+1.8s", img: "assets/img/seq/table_tennis_3.jpg", gaze: [0.55, 0.73], prev: [0.43, 0.19], teacher: [0.43, 0.21], note: "Revisits near player as rally shifts back" },
+        { t: "t+2.4s", img: "assets/img/seq/table_tennis_4.jpg", gaze: [0.44, 0.17], prev: [0.48, 0.71], teacher: [0.54, 0.54], note: "Long saccade back to opponent stance" }
+      ]
+    },
+    butterfly: {
+      benchmark: "MotionBench",
+      title: "Butterfly & Flower",
+      tag: "Fine local adjustment",
+      description: "Shorter vertical shifts hold high sampling density around the butterfly's patterned wings and the flower center, capturing subtle wing-flap motion without losing the surrounding bloom.",
+      frames: [
+        { t: "t",      img: "assets/img/seq/butterfly_0.jpg", gaze: [0.46, 0.57], prev: [0.52, 0.18], teacher: [0.48, 0.55], note: "Samples proboscis & stamen contact" },
+        { t: "t+0.6s", img: "assets/img/seq/butterfly_1.jpg", gaze: [0.57, 0.22], prev: [0.48, 0.56], teacher: [0.58, 0.20], note: "Saccade upward to inspect upper wing markings" },
+        { t: "t+1.2s", img: "assets/img/seq/butterfly_2.jpg", gaze: [0.54, 0.57], prev: [0.56, 0.25], teacher: [0.54, 0.55], note: "Returns to thorax & flower center" },
+        { t: "t+1.8s", img: "assets/img/seq/butterfly_3.jpg", gaze: [0.50, 0.27], prev: [0.54, 0.56], teacher: [0.50, 0.28], note: "Tracks wing closure detail" },
+        { t: "t+2.4s", img: "assets/img/seq/butterfly_4.jpg", gaze: [0.46, 0.60], prev: [0.51, 0.29], teacher: [0.47, 0.58], note: "Revisits petal-leg contact region" }
+      ]
+    },
+    meerkats: {
+      benchmark: "HRVideoBench",
+      title: "Meerkat Watch",
+      tag: "Multi-subject scanning",
+      description: "In a multi-agent wildlife scene, Ocula scans across individual meerkats—jumping between the foreground sentry and the distant lookout while retaining the full group.",
+      frames: [
+        { t: "t",      img: "assets/img/seq/meerkats_0.jpg", gaze: [0.76, 0.42], prev: [0.26, 0.22], teacher: [0.77, 0.42], note: "Saccades right to inspect solitary lookout" },
+        { t: "t+0.6s", img: "assets/img/seq/meerkats_1.jpg", gaze: [0.38, 0.22], prev: [0.79, 0.46], teacher: [0.40, 0.21], note: "Sweeps back to foreground pair's head turn" },
+        { t: "t+1.2s", img: "assets/img/seq/meerkats_2.jpg", gaze: [0.78, 0.41], prev: [0.38, 0.21], teacher: [0.54, 0.67], note: "Revisits right sentry posture" },
+        { t: "t+1.8s", img: "assets/img/seq/meerkats_3.jpg", gaze: [0.40, 0.23], prev: [0.80, 0.41], teacher: [0.56, 0.65], note: "Checks foreground sentry head orientation" },
+        { t: "t+2.4s", img: "assets/img/seq/meerkats_4.jpg", gaze: [0.40, 0.21], prev: [0.55, 0.66], teacher: [0.57, 0.68], note: "Holds crisp detail on primary watcher" }
+      ]
+    },
+    picnic: {
+      benchmark: "MotionBench",
+      title: "Picnic & Guitar",
+      tag: "Interaction tracking",
+      description: "Gaze hops smoothly between the guitarist's strumming hands on the right and the friend filming with a smartphone on the left, preserving evidence for both subjects.",
+      frames: [
+        { t: "t",      img: "assets/img/seq/picnic_0.jpg", gaze: [0.71, 0.65], prev: [0.14, 0.34], teacher: [0.71, 0.64], note: "Resolves hand position on guitar fretboard" },
+        { t: "t+0.6s", img: "assets/img/seq/picnic_1.jpg", gaze: [0.70, 0.67], prev: [0.16, 0.36], teacher: [0.71, 0.67], note: "Tracks chord progression closely" },
+        { t: "t+1.2s", img: "assets/img/seq/picnic_2.jpg", gaze: [0.22, 0.43], prev: [0.73, 0.68], teacher: [0.21, 0.43], note: "Long saccade to smartphone held on left" },
+        { t: "t+1.8s", img: "assets/img/seq/picnic_3.jpg", gaze: [0.74, 0.65], prev: [0.18, 0.42], teacher: [0.75, 0.65], note: "Revisits guitarist hand motion" },
+        { t: "t+2.4s", img: "assets/img/seq/picnic_4.jpg", gaze: [0.22, 0.41], prev: [0.74, 0.66], teacher: [0.20, 0.41], note: "Checks listener reaction & phone framing" }
+      ]
+    },
+    zebras: {
+      benchmark: "TOMATO",
+      title: "Savannah Zebras",
+      tag: "Wide-scene coverage",
+      description: "Across a crowded savannah panorama, Ocula distributes high-resolution glimpses across moving subgroups in the herd—matching teacher priority regions over time.",
+      frames: [
+        { t: "t",      img: "assets/img/seq/zebras_0.jpg", gaze: [0.81, 0.46], prev: [0.28, 0.53], teacher: [0.82, 0.45], note: "Inspects grazing zebras on right flank" },
+        { t: "t+0.6s", img: "assets/img/seq/zebras_1.jpg", gaze: [0.28, 0.66], prev: [0.75, 0.50], teacher: [0.27, 0.66], note: "Long saccade to foreground zebra & foal" },
+        { t: "t+1.2s", img: "assets/img/seq/zebras_2.jpg", gaze: [0.80, 0.47], prev: [0.16, 0.65], teacher: [0.80, 0.47], note: "Revisits rightward herd motion" },
+        { t: "t+1.8s", img: "assets/img/seq/zebras_3.jpg", gaze: [0.74, 0.49], prev: [0.27, 0.61], teacher: [0.73, 0.49], note: "Follows central-right subgroup" },
+        { t: "t+2.4s", img: "assets/img/seq/zebras_4.jpg", gaze: [0.50, 0.49], prev: [0.76, 0.51], teacher: [0.48, 0.51], note: "Samples mid-ground zebras walking" }
+      ]
+    }
+  },
+
+  // Section 05 Answer Recovery Diagnostic Cases (fixation_placement.pdf)
+  recoveryCases: {
+    flute: {
+      title: "Flute vs. Harp",
+      question: "\"Which instrument is being played by the woman seated on the right side of the frame?\"",
+      img: "assets/img/scenes/flute.jpg",
+      gaze: [0.68, 0.37],
+      evidenceBox: [0.57, 0.24, 0.20, 0.30],
+      methods: [
+        { key: "uniform", name: "Uniform", density: "1.0×", answer: "cello", ok: false, img: "assets/img/insets/flute_uniform.jpg" },
+        { key: "random",  name: "Random",  density: "0.9×", answer: "harp",  ok: false, img: "assets/img/insets/flute_random.jpg" },
+        { key: "center",  name: "Center",  density: "1.1×", answer: "harp",  ok: false, img: "assets/img/insets/flute_center.jpg" },
+        { key: "ocula",   name: "Ocula",   density: "1.8×", answer: "flute", ok: true,  img: "assets/img/insets/flute_ocula.jpg" }
+      ]
+    },
+    motorcycle: {
+      title: "Motorcycle vs. Dirt Bike",
+      question: "\"What is the person in the white helmet riding?\"",
+      img: "assets/img/scenes/motorcycle.jpg",
+      gaze: [0.19, 0.66],
+      evidenceBox: [0.10, 0.51, 0.18, 0.31],
+      methods: [
+        { key: "uniform", name: "Uniform", density: "1.0×", answer: "dirt bike",  ok: false, img: "assets/img/insets/motorcycle_uniform.jpg" },
+        { key: "random",  name: "Random",  density: "0.8×", answer: "dirt bike",  ok: false, img: "assets/img/insets/motorcycle_random.jpg" },
+        { key: "center",  name: "Center",  density: "0.9×", answer: "dirt bike",  ok: false, img: "assets/img/insets/motorcycle_center.jpg" },
+        { key: "ocula",   name: "Ocula",   density: "1.9×", answer: "motorcycle", ok: true,  img: "assets/img/insets/motorcycle_ocula.jpg" }
+      ]
+    },
+    elk: {
+      title: "Apple vs. Carrot",
+      question: "\"What object does the person offer to the animal through the window?\"",
+      img: "assets/img/scenes/elk.jpg",
+      gaze: [0.80, 0.67],
+      evidenceBox: [0.71, 0.53, 0.21, 0.34],
+      methods: [
+        { key: "uniform", name: "Uniform", density: "1.0×", answer: "carrot", ok: false, img: "assets/img/insets/elk_uniform.jpg" },
+        { key: "random",  name: "Random",  density: "0.9×", answer: "liquor", ok: false, img: "assets/img/insets/elk_random.jpg" },
+        { key: "center",  name: "Center",  density: "1.0×", answer: "carrot", ok: false, img: "assets/img/insets/elk_center.jpg" },
+        { key: "ocula",   name: "Ocula",   density: "1.8×", answer: "apple",  ok: true,  img: "assets/img/insets/elk_ocula.jpg" }
+      ]
+    },
+    skier: {
+      title: "Both Poles vs. One Pole",
+      question: "\"How is the skier propelling themselves forward on the snow?\"",
+      img: "assets/img/scenes/skier.jpg",
+      gaze: [0.31, 0.61],
+      evidenceBox: [0.18, 0.47, 0.23, 0.34],
+      methods: [
+        { key: "uniform", name: "Uniform", density: "1.0×", answer: "one pole",   ok: false, img: "assets/img/insets/skier_uniform.jpg" },
+        { key: "random",  name: "Random",  density: "0.9×", answer: "one pole",   ok: false, img: "assets/img/insets/skier_random.jpg" },
+        { key: "center",  name: "Center",  density: "1.0×", answer: "one pole",   ok: false, img: "assets/img/insets/skier_center.jpg" },
+        { key: "ocula",   name: "Ocula",   density: "1.8×", answer: "both poles", ok: true,  img: "assets/img/insets/skier_ocula.jpg" }
+      ]
+    }
+  },
+
+  // Section 06 Benchmarks (tables/main_results.tex, placement.tex, app_qwen4b.tex)
+  benchmarks: [
+    { id: "perception",  name: "Perception Test", cat: "Visual perception",          questions: "19,140 questions", dense: 69.05 },
+    { id: "tomato",      name: "TOMATO",          cat: "Motion & temporal reasoning", questions: "1,484 questions",  dense: 33.56 },
+    { id: "motionbench", name: "MotionBench",     cat: "Motion & temporal reasoning", questions: "4,017 questions",  dense: 57.75 },
+    { id: "nextqa",      name: "NExT-QA",         cat: "General video QA",            questions: "8,564 questions",  dense: 81.78 },
+    { id: "tempcompass", name: "TempCompass",     cat: "Motion & temporal reasoning", questions: "1,580 questions",  dense: 72.59 },
+    { id: "mmeocr",      name: "MME-VideoOCR",    cat: "Visual perception",          questions: "1,456 questions",  dense: 56.32 },
+    { id: "hrvideo",     name: "HRVideoBench",    cat: "Visual perception",          questions: "200 questions",    dense: 51.50 },
+    { id: "videomme",    name: "Video-MME",       cat: "General video QA",            questions: "2,700 questions",  dense: 68.26 }
+  ],
+
+  // Comparison families, in display order (tables/main_results.tex, placement.tex; sections/experiments.tex)
+  benchGroups: [
+    { id: "pruning",   name: "Token pruning",        note: "Encode all 256 patches, then drop tokens to the same budget",          noteShort: "Encode all 256 patches, then drop tokens" },
+    { id: "placement", name: "Same 64-patch budget", note: "Uniform grid, or Ocula’s encoder with a fixed or random gaze",         noteShort: "Uniform, or Ocula’s encoder with fixed or random gaze" },
+    { id: "patch",     name: "Patch selection",      note: "Complete systems on their own backbones, held to the same token cap", noteShort: "Own backbones, same token cap" }
+  ],
+
+  results8B: {
+    perception: [
+      { method: "Ocula (Ours)",   group: "ours",      patches: 64,  val: 68.53 },
+      { method: "Random Drop",    group: "pruning",   patches: 256, val: 66.93 },
+      { method: "V-CAST",         group: "pruning",   patches: 256, val: 66.83 },
+      { method: "Center",         group: "placement", patches: 64,  val: 66.79 },
+      { method: "Random",         group: "placement", patches: 64,  val: 66.78 },
+      { method: "EVS",            group: "pruning",   patches: 256, val: 66.54 },
+      { method: "DivPrune",       group: "pruning",   patches: 256, val: 66.51 },
+      { method: "Medoid",         group: "pruning",   patches: 256, val: 66.18 },
+      { method: "Avg Pooling",    group: "pruning",   patches: 256, val: 62.89 },
+      { method: "Uniform",        group: "placement", patches: 64,  val: 62.22 },
+      { method: "OneVision",      group: "patch",     patches: 64,  val: 60.31 },
+      { method: "AutoGaze",       group: "patch",     patches: 144, val: 58.06 }
+    ],
+    tomato: [
+      { method: "Ocula (Ours)",   group: "ours",      patches: 64,  val: 34.57 },
+      { method: "Center",         group: "placement", patches: 64,  val: 33.83 },
+      { method: "Random",         group: "placement", patches: 64,  val: 33.69 },
+      { method: "Medoid",         group: "pruning",   patches: 256, val: 31.20 },
+      { method: "DivPrune",       group: "pruning",   patches: 256, val: 30.80 },
+      { method: "V-CAST",         group: "pruning",   patches: 256, val: 30.73 },
+      { method: "Uniform",        group: "placement", patches: 64,  val: 30.59 },
+      { method: "Avg Pooling",    group: "pruning",   patches: 256, val: 30.39 },
+      { method: "EVS",            group: "pruning",   patches: 256, val: 30.12 },
+      { method: "Random Drop",    group: "pruning",   patches: 256, val: 29.51 },
+      { method: "OneVision",      group: "patch",     patches: 64,  val: 28.37 },
+      { method: "AutoGaze",       group: "patch",     patches: 144, val: 25.00 }
+    ],
+    motionbench: [
+      { method: "Ocula (Ours)",   group: "ours",      patches: 64,  val: 56.46 },
+      { method: "Random",         group: "placement", patches: 64,  val: 55.76 },
+      { method: "Center",         group: "placement", patches: 64,  val: 55.64 },
+      { method: "Medoid",         group: "pruning",   patches: 256, val: 55.14 },
+      { method: "DivPrune",       group: "pruning",   patches: 256, val: 55.07 },
+      { method: "V-CAST",         group: "pruning",   patches: 256, val: 54.54 },
+      { method: "EVS",            group: "pruning",   patches: 256, val: 54.42 },
+      { method: "Random Drop",    group: "pruning",   patches: 256, val: 53.95 },
+      { method: "Avg Pooling",    group: "pruning",   patches: 256, val: 53.12 },
+      { method: "Uniform",        group: "placement", patches: 64,  val: 53.02 },
+      { method: "OneVision",      group: "patch",     patches: 64,  val: 52.65 },
+      { method: "AutoGaze",       group: "patch",     patches: 144, val: 48.34 }
+    ],
+    nextqa: [
+      { method: "Ocula (Ours)",   group: "ours",      patches: 64,  val: 80.09 },
+      { method: "Medoid",         group: "pruning",   patches: 256, val: 79.75 },
+      { method: "DivPrune",       group: "pruning",   patches: 256, val: 79.57 },
+      { method: "Random Drop",    group: "pruning",   patches: 256, val: 79.51 },
+      { method: "EVS",            group: "pruning",   patches: 256, val: 79.34 },
+      { method: "OneVision",      group: "patch",     patches: 64,  val: 79.26 },
+      { method: "Random",         group: "placement", patches: 64,  val: 79.19 },
+      { method: "V-CAST",         group: "pruning",   patches: 256, val: 79.17 },
+      { method: "Center",         group: "placement", patches: 64,  val: 79.16 },
+      { method: "Avg Pooling",    group: "pruning",   patches: 256, val: 78.58 },
+      { method: "Uniform",        group: "placement", patches: 64,  val: 76.93 },
+      { method: "AutoGaze",       group: "patch",     patches: 144, val: 76.33 }
+    ],
+    tempcompass: [
+      { method: "Avg Pooling",    group: "pruning",   patches: 256, val: 71.39 },
+      { method: "Random",         group: "placement", patches: 64,  val: 70.76 },
+      { method: "Medoid",         group: "pruning",   patches: 256, val: 70.70 },
+      { method: "Ocula (Ours)",   group: "ours",      patches: 64,  val: 70.25 },
+      { method: "V-CAST",         group: "pruning",   patches: 256, val: 69.81 },
+      { method: "Uniform",        group: "placement", patches: 64,  val: 69.75 },
+      { method: "Center",         group: "placement", patches: 64,  val: 69.49 },
+      { method: "OneVision",      group: "patch",     patches: 64,  val: 69.30 },
+      { method: "DivPrune",       group: "pruning",   patches: 256, val: 69.18 },
+      { method: "Random Drop",    group: "pruning",   patches: 256, val: 69.18 },
+      { method: "EVS",            group: "pruning",   patches: 256, val: 69.11 },
+      { method: "AutoGaze",       group: "patch",     patches: 144, val: 58.42 }
+    ],
+    mmeocr: [
+      { method: "EVS",            group: "pruning",   patches: 256, val: 53.02 },
+      { method: "DivPrune",       group: "pruning",   patches: 256, val: 50.55 },
+      { method: "Medoid",         group: "pruning",   patches: 256, val: 49.93 },
+      { method: "V-CAST",         group: "pruning",   patches: 256, val: 49.73 },
+      { method: "Random Drop",    group: "pruning",   patches: 256, val: 49.66 },
+      { method: "Ocula (Ours)",   group: "ours",      patches: 64,  val: 49.31 },
+      { method: "Random",         group: "placement", patches: 64,  val: 48.28 },
+      { method: "Avg Pooling",    group: "pruning",   patches: 256, val: 46.98 },
+      { method: "Center",         group: "placement", patches: 64,  val: 46.36 },
+      { method: "Uniform",        group: "placement", patches: 64,  val: 45.47 },
+      { method: "OneVision",      group: "patch",     patches: 64,  val: 44.51 },
+      { method: "AutoGaze",       group: "patch",     patches: 144, val: 43.20 }
+    ],
+    hrvideo: [
+      { method: "V-CAST",         group: "pruning",   patches: 256, val: 53.50 },
+      { method: "DivPrune",       group: "pruning",   patches: 256, val: 53.00 },
+      { method: "EVS",            group: "pruning",   patches: 256, val: 52.50 },
+      { method: "Random Drop",    group: "pruning",   patches: 256, val: 51.50 },
+      { method: "Uniform",        group: "placement", patches: 64,  val: 51.00 },
+      { method: "Ocula (Ours)",   group: "ours",      patches: 64,  val: 50.50 },
+      { method: "Medoid",         group: "pruning",   patches: 256, val: 50.50 },
+      { method: "AutoGaze",       group: "patch",     patches: 144, val: 49.50 },
+      { method: "Center",         group: "placement", patches: 64,  val: 49.00 },
+      { method: "Avg Pooling",    group: "pruning",   patches: 256, val: 48.50 },
+      { method: "OneVision",      group: "patch",     patches: 64,  val: 48.00 },
+      { method: "Random",         group: "placement", patches: 64,  val: 48.00 }
+    ],
+    videomme: [
+      { method: "EVS",            group: "pruning",   patches: 256, val: 66.19 },
+      { method: "DivPrune",       group: "pruning",   patches: 256, val: 65.48 },
+      { method: "V-CAST",         group: "pruning",   patches: 256, val: 64.33 },
+      { method: "Random Drop",    group: "pruning",   patches: 256, val: 64.15 },
+      { method: "Medoid",         group: "pruning",   patches: 256, val: 63.96 },
+      { method: "Avg Pooling",    group: "pruning",   patches: 256, val: 62.96 },
+      { method: "Uniform",        group: "placement", patches: 64,  val: 62.44 },
+      { method: "Ocula (Ours)",   group: "ours",      patches: 64,  val: 62.30 },
+      { method: "Random",         group: "placement", patches: 64,  val: 61.96 },
+      { method: "Center",         group: "placement", patches: 64,  val: 61.37 },
+      { method: "OneVision",      group: "patch",     patches: 64,  val: 58.96 },
+      { method: "AutoGaze",       group: "patch",     patches: 144, val: 53.85 }
+    ]
+  },
+
+  // Controlled Qwen3-VL-4B results (tables/app_qwen4b.tex)
+  results4B: {
+    perception:  [{ method: "Ocula (Ours)", group: "ours", patches: 64, val: 66.77 }, { method: "Random", group: "placement", patches: 64, val: 65.71 }, { method: "Center", group: "placement", patches: 64, val: 65.02 }, { method: "Uniform", group: "placement", patches: 64, val: 59.60 }],
+    tomato:      [{ method: "Ocula (Ours)", group: "ours", patches: 64, val: 33.69 }, { method: "Center", group: "placement", patches: 64, val: 32.14 }, { method: "Random", group: "placement", patches: 64, val: 32.01 }, { method: "Uniform", group: "placement", patches: 64, val: 28.77 }],
+    motionbench: [{ method: "Ocula (Ours)", group: "ours", patches: 64, val: 56.29 }, { method: "Center", group: "placement", patches: 64, val: 56.21 }, { method: "Random", group: "placement", patches: 64, val: 55.99 }, { method: "Uniform", group: "placement", patches: 64, val: 51.73 }],
+    nextqa:      [{ method: "Ocula (Ours)", group: "ours", patches: 64, val: 78.81 }, { method: "Center", group: "placement", patches: 64, val: 78.11 }, { method: "Random", group: "placement", patches: 64, val: 77.86 }, { method: "Uniform", group: "placement", patches: 64, val: 75.54 }],
+    tempcompass: [{ method: "Uniform", group: "placement", patches: 64, val: 68.29 }, { method: "Ocula (Ours)", group: "ours", patches: 64, val: 67.34 }, { method: "Center", group: "placement", patches: 64, val: 67.34 }, { method: "Random", group: "placement", patches: 64, val: 66.84 }],
+    mmeocr:      [{ method: "Ocula (Ours)", group: "ours", patches: 64, val: 43.75 }, { method: "Uniform", group: "placement", patches: 64, val: 43.06 }, { method: "Center", group: "placement", patches: 64, val: 43.06 }, { method: "Random", group: "placement", patches: 64, val: 42.93 }],
+    hrvideo:     [{ method: "Ocula (Ours)", group: "ours", patches: 64, val: 48.00 }, { method: "Center", group: "placement", patches: 64, val: 47.50 }, { method: "Uniform", group: "placement", patches: 64, val: 47.00 }, { method: "Random", group: "placement", patches: 64, val: 46.50 }],
+    videomme:    [{ method: "Ocula (Ours)", group: "ours", patches: 64, val: 60.59 }, { method: "Uniform", group: "placement", patches: 64, val: 60.48 }, { method: "Random", group: "placement", patches: 64, val: 60.19 }, { method: "Center", group: "placement", patches: 64, val: 60.15 }]
+  },
+
+  // RTX 4090 Efficiency (tables/efficiency.tex)
+  efficiency: [
+    { name: "Dense Uniform",  patches: 256, gflops: 226.7, visionMs: 16.4, answerMs: 355, type: "dense" },
+    { name: "Token Pruning (EVS / DivPrune / V-CAST)", patches: 256, gflops: 226.7, visionMs: 16.3, answerMs: 150, type: "pruning" },
+    { name: "Uniform Sparse", patches: 64,  gflops: 55.3,  visionMs: 13.7, answerMs: 142, type: "uniform" },
+    { name: "Ocula (Ours)",   patches: 64,  gflops: 55.5,  visionMs: 17.9, answerMs: 141, type: "ours" }
+  ],
+
+  // Budget allocation sweep (tables/app_budget.tex)
+  budgetSettings: [
+    {
+      label: "128 patches · 1.2s interval (1.09× tokens)",
+      lead: "Fewer frames, more detail.",
+      takeaway: "At a ~1× token rate, 128 patches every 1.2 s improve on 64 patches every 0.6 s and 32 every 0.3 s across all 8 benchmarks⁠—spatial detail matters even on motion tasks.",
+      ocula:  [51.00, 51.03, 68.89, 34.70, 57.43, 70.51, 81.66, 63.85],
+      center: [51.00, 50.48, 68.37, 35.04, 56.73, 70.32, 81.45, 62.41]
+    },
+    {
+      label: "64 patches · 0.6s interval (1.00× default)",
+      lead: "Default operating point.",
+      takeaway: "Ocula beats fixed Center on all 8 benchmarks with the same encoder, warp strength, and schedule.",
+      ocula:  [50.50, 49.31, 68.53, 34.57, 56.46, 70.25, 80.09, 62.30],
+      center: [49.00, 46.36, 66.79, 33.83, 55.64, 69.49, 79.16, 61.37]
+    },
+    {
+      label: "32 patches · 0.3s interval (1.03× tokens)",
+      lead: "Extreme sparsity.",
+      takeaway: "With 32 patches per pair at twice the frame rate, learned gaze beats fixed Center on every benchmark (+0.45 to +2.00 pts), though the coarser detail trails 128 patches every 1.2 s.",
+      ocula:  [47.50, 45.12, 64.83, 32.28, 54.89, 68.16, 76.90, 59.70],
+      center: [45.50, 43.89, 63.64, 30.53, 54.44, 67.41, 75.58, 58.74]
+    },
+    {
+      label: "64 patches · 0.3s interval (1.99× tokens)",
+      lead: "Twice the frame rate, no retraining.",
+      takeaway: "Accuracy rises across temporal and general QA benchmarks (NExT-QA 81.00%, Video-MME 64.04%), and Ocula beats fixed Center on 7 of 8.",
+      ocula:  [49.00, 49.86, 68.91, 33.96, 56.51, 71.14, 81.00, 64.04],
+      center: [50.50, 47.87, 67.85, 32.21, 56.29, 71.08, 79.97, 62.74]
+    },
+    {
+      label: "128 patches · 0.3s interval (4.26× tokens)",
+      lead: "More detail, more frames.",
+      takeaway: "Scaling both online lifts Ocula to 71.75% on Perception Test and 83.28% on NExT-QA, surpassing even Dense Uniform (69.05% / 81.78%).",
+      ocula:  [51.00, 56.04, 71.75, 34.97, 58.35, 72.28, 83.28, 67.74],
+      center: [49.00, 53.71, 70.68, 34.77, 57.53, 72.59, 82.71, 67.11]
+    }
+  ],
+
+  budgetBenchShort: ["HRVid", "OCR", "PercT", "TOMATO", "Motion", "TempC", "NExT", "VidMME"]
+};
