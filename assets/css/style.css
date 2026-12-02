@@ -271,8 +271,11 @@ main,
   font-style: normal;
 }
 
+/* Script capitals (𝒱, 𝒲) live in the Mathematical Alphanumeric block: macOS/iOS have
+   STIX Two Math, Windows has Cambria Math, everything else gets the Noto Sans Math webfont
+   (only fetched when neither system font exists). */
 .math-var .math-script {
-  font-family: "STIX Two Math", "Cambria Math", var(--font-math);
+  font-family: "STIX Two Math", "Cambria Math", "Noto Sans Math", var(--font-math);
   font-style: normal;
   font-size: 1.04em;
 }
@@ -296,8 +299,10 @@ main,
   min-width: 0;
 }
 
+/* MathML takes its layout constants (fractions, big operators) from the first available
+   font, so only real math fonts come first; a text font there would win on Windows/Linux. */
 .math-eq math {
-  font-family: "STIX Two Math", "STIX Two Text", "Latin Modern Math", "Cambria Math", serif;
+  font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "Noto Sans Math", math, serif;
   font-size: 1.16rem;
   line-height: 1.5;
   color: var(--ink);
@@ -828,6 +833,101 @@ input[type="range"]::-moz-range-thumb {
   color: var(--ink);
 }
 
+/* Phone section menu: a capsule naming the current section, opening a glass sheet */
+.nav-menu-btn {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  max-width: 58%;
+  padding: 0 12px 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.045);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.008em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-2) var(--ease), transform var(--dur-2) var(--ease-spring);
+}
+
+.nav-menu-btn:active {
+  transform: scale(0.96);
+}
+
+.nav-menu-btn[aria-expanded="true"] {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.nav-menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-menu-chev {
+  flex-shrink: 0;
+  color: var(--ink-3);
+  transition: transform var(--dur-3) var(--ease-spring);
+}
+
+.nav-menu-btn[aria-expanded="true"] .nav-menu-chev {
+  transform: rotate(180deg);
+}
+
+.nav-sheet {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 2;
+  display: grid;
+  min-width: 212px;
+  padding: 6px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.9);
+  -webkit-backdrop-filter: blur(20px) saturate(1.7);
+  backdrop-filter: blur(20px) saturate(1.7);
+  border: 1px solid var(--glass-rim);
+  box-shadow: inset 0 1px 1px var(--glass-edge), 0 22px 48px -18px rgba(0, 0, 0, 0.28);
+  transform-origin: 85% 0;
+  animation: sheetIn 0.32s var(--ease-spring);
+}
+
+.nav-sheet-link {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  color: var(--ink-2);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nav-sheet-link .kicker-num {
+  width: 26px;
+  flex-shrink: 0;
+  font-size: 13px;
+}
+
+.nav-sheet-link:active,
+.nav-sheet-link[aria-current] {
+  color: var(--ink);
+  background: rgba(0, 0, 0, 0.045);
+}
+
+@keyframes sheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+}
+
 /* ==========================================================================
    Sections
    ========================================================================== */
@@ -954,10 +1054,13 @@ input[type="range"]::-moz-range-thumb {
   font-weight: 600;
   letter-spacing: -0.008em;
   color: var(--ink);
+  text-wrap: balance;
 }
 
+/* balance: phones get "Makes Better / Visual Encoders", not a lone last word */
 .hero-title-accent {
   display: block;
+  text-wrap: balance;
   margin-top: 0.1em;
   font-size: 0.86em;
   font-weight: 600;
@@ -1132,6 +1235,34 @@ input[type="range"]::-moz-range-thumb {
 
 .res-link:active {
   transform: scale(0.97);
+}
+
+/* Not released yet: readable, but clearly not a link */
+.res-link.is-soon {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.res-link.is-soon:hover,
+.res-link.is-soon:hover svg {
+  color: var(--ink-3);
+}
+
+.res-link.is-soon:active {
+  transform: none;
+}
+
+.soon-tag {
+  margin-left: -1px;
+  padding: 2px 7px 2px;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: var(--blue-deep);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .res-sep {
@@ -1750,12 +1881,12 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .svg-math {
-  font-family: "STIX Two Math", "STIX Two Text", "Cambria Math", serif;
+  font-family: "STIX Two Math", "Cambria Math", "Noto Sans Math", "STIX Two Text", serif;
   font-size: 23px;
 }
 
 .svg-script {
-  font-family: "STIX Two Math", "Cambria Math", serif;
+  font-family: "STIX Two Math", "Cambria Math", "Noto Sans Math", serif;
   font-size: 1.12em;
   font-weight: 400;
 }
@@ -2731,6 +2862,13 @@ input[type="range"]::-moz-range-thumb {
   color: var(--ink-3);
 }
 
+.footer-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 24px;
+}
+
 .footer-link {
   display: inline-flex;
   align-items: center;
@@ -2753,24 +2891,26 @@ input[type="range"]::-moz-range-thumb {
   color: var(--ink);
 }
 
-.footer-link:hover svg {
+.footer-top:hover svg {
   transform: translateY(-2px);
 }
 
 /* ==========================================================================
    Motion — magnetic reveals, stage focus, swaps
    ========================================================================== */
-.rv {
+/* Content is only hidden for a reveal when scripts run (`.js` is set in <head>, and
+   dropped again if main.js never arrives), so the page always reads without JS. */
+.js .rv {
   opacity: 0;
   transform: translate3d(0, 22px, 0);
   transition: none;
 }
 
-.rv[data-rv-from="top"] {
+.js .rv[data-rv-from="top"] {
   transform: translate3d(0, -22px, 0);
 }
 
-.rv.in {
+.js .rv.in {
   opacity: 1;
   transform: none;
   transition:
@@ -2779,15 +2919,11 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* Headings come into focus: a short blur-in, staggered kicker → title → lead */
-.section-header .rv,
-.hero-title.rv,
-.hero-authors.rv {
+.js .section-header .rv {
   filter: blur(8px);
 }
 
-.section-header .rv.in,
-.hero-title.rv.in,
-.hero-authors.rv.in {
+.js .section-header .rv.in {
   filter: blur(0);
   transition:
     opacity 0.9s var(--ease-out),
@@ -2796,24 +2932,60 @@ input[type="range"]::-moz-range-thumb {
   transition-delay: calc(var(--stagger, 0) * 80ms);
 }
 
-.section-header .rv:nth-child(2).in {
+.js .section-header .rv:nth-child(2).in {
   transition-delay: 70ms;
 }
 
-.section-header .rv:nth-child(3).in {
+.js .section-header .rv:nth-child(3).in {
   transition-delay: 140ms;
 }
 
-.rv-stagger.in {
+.js .rv-stagger.in {
   transition-delay: calc(var(--stagger, 0) * 70ms);
 }
 
-.rv-hero.in {
-  transition-delay: calc(var(--stagger, 0) * 80ms);
+/* The masthead animates in from CSS on first paint instead of waiting for main.js
+   (and the teaser images it preloads), so the title is never held back by the network. */
+.js .rv-hero {
+  animation: heroIn 0.9s var(--ease-out) both;
+  animation-delay: calc(60ms + var(--stagger, 0) * 80ms);
+}
+
+.js .hero-title.rv-hero,
+.js .hero-authors.rv-hero {
+  animation-name: heroInFocus;
+  animation-duration: 1s;
+}
+
+@keyframes heroIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes heroInFocus {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
 }
 
 .scroll-scale {
   transform-origin: 50% 40%;
+}
+
+.js .scroll-scale {
   transform: scale(0.955) translateY(22px);
   opacity: 0.72;
 }
@@ -3054,6 +3226,13 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
+/* the phone menu never outlives a rotation to a wider screen */
+@media (min-width: 761px) {
+  .nav-sheet {
+    display: none !important;
+  }
+}
+
 /* the BibTeX title line needs ~640 px: stack the citation card below desktop width */
 @media (max-width: 1180px) {
   .cite-card {
@@ -3139,6 +3318,10 @@ input[type="range"]::-moz-range-thumb {
 
   .nav-links {
     display: none;
+  }
+
+  .nav-menu-btn {
+    display: inline-flex;
   }
 
   .section {
@@ -3311,6 +3494,7 @@ input[type="range"]::-moz-range-thumb {
     transform: none !important;
     filter: none !important;
     transition: none !important;
+    animation: none !important;
   }
 
   .seg-thumb,
@@ -3318,6 +3502,7 @@ input[type="range"]::-moz-range-thumb {
     transition: none !important;
   }
 
+  .nav-sheet,
   .pipe-w-ring,
   #pipeline-svg.is-seeking,
   .pipe-edge.active-blue,

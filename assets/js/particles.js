@@ -356,7 +356,7 @@
       if (nowRipples) {
         for (let q = 0; q < nowRipples.length; q++) {
           const rp = nowRipples[q];
-          const age = (now - rp.born) / rp.life;
+          const age = Math.max(0, (now - rp.born) / rp.life);
           if (age >= 1) continue;
           const ringR = age * minDim * (rp.strong ? 0.55 : 0.38);
           const d = Math.hypot(p.x - rp.x * W, p.y - rp.y * H);
@@ -386,10 +386,12 @@
     }
     ctx.globalAlpha = 1;
 
-    // 4. Saccade arcs, ripples and the gaze mark (beneath the fog)
+    // 4. Saccade arcs, ripples and the gaze mark (beneath the fog).
+    // Ages are clamped at 0: an input event can stamp `born` with a time later than
+    // this frame's rAF timestamp, and a negative age would give a negative arc radius.
     for (let i = arcs.length - 1; i >= 0; i--) {
       const a = arcs[i];
-      const age = (now - a.born) / a.life;
+      const age = Math.max(0, (now - a.born) / a.life);
       if (age >= 1) { arcs.splice(i, 1); continue; }
       const x1 = a.x1 * W, y1 = a.y1 * H, x2 = a.x2 * W, y2 = a.y2 * H;
       const d = Math.hypot(x2 - x1, y2 - y1);
@@ -409,7 +411,7 @@
     }
     for (let i = ripples.length - 1; i >= 0; i--) {
       const rp = ripples[i];
-      const age = (now - rp.born) / rp.life;
+      const age = Math.max(0, (now - rp.born) / rp.life);
       if (age >= 1) { ripples.splice(i, 1); continue; }
       const e = 1 - Math.pow(1 - age, 2);
       ctx.strokeStyle = `rgba(44, 110, 226, ${((1 - age) * (rp.strong ? 0.22 : 0.12) * intensity).toFixed(3)})`;

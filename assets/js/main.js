@@ -13,6 +13,8 @@
    ========================================================================== */
 
 (function () {
+  // Tells the <head> watchdog that reveals are driven from here (see index.html)
+  window.OculaReady = true;
   const DATA = window.OCULA_DATA;
   const MOSER = window.OculaMoser;
   const prefersReduced =
@@ -76,7 +78,14 @@
     u = u || 1;
     c.save();
     c.font = `500 ${12 * u}px ${SANS}`;
-    const tw = c.measureText(text).width;
+    // keep the pill inside the canvas on narrow screens: end long notes with an ellipsis
+    const maxW = c.canvas.width - x * 2 - 20 * u;
+    let tw = c.measureText(text).width;
+    if (tw > maxW) {
+      while (text.length > 1 && c.measureText(`${text}…`).width > maxW) text = text.slice(0, -1);
+      text = `${text.trimEnd()}…`;
+      tw = c.measureText(text).width;
+    }
     const bh = 24 * u;
     c.fillStyle = "rgba(0, 0, 0, 0.5)";
     c.beginPath();
@@ -135,6 +144,12 @@
     let lastL = null;
 
     function place() {
+      // Expose the selection to assistive tech: tabs are "selected", choice buttons "pressed"
+      container.querySelectorAll(`:scope > ${itemSel}`).forEach((it) => {
+        const attr = it.getAttribute("role") === "tab" ? "aria-selected" : "aria-pressed";
+        const on = String(it.classList.contains("active"));
+        if (it.getAttribute(attr) !== on) it.setAttribute(attr, on);
+      });
       const active = container.querySelector(`${itemSel}.active`);
       if (!active || !active.offsetWidth) {
         thumb.style.opacity = "0";
@@ -259,6 +274,34 @@
     }
   }
 
+  // Phones: the section links fold into a menu whose label follows the current section
+  const menuBtn = document.getElementById("nav-menu-btn");
+  const menuLabel = document.getElementById("nav-menu-label");
+  const navSheet = document.getElementById("nav-sheet");
+  const sheetLinks = navSheet ? Array.from(navSheet.querySelectorAll("a")) : [];
+  let menuOpenY = 0;
+
+  function setMenu(open) {
+    if (!menuBtn || !navSheet || open === !navSheet.hidden) return;
+    navSheet.hidden = !open;
+    menuBtn.setAttribute("aria-expanded", String(open));
+    if (open) menuOpenY = window.scrollY;
+  }
+
+  if (menuBtn && navSheet) {
+    menuBtn.addEventListener("click", () => setMenu(navSheet.hidden));
+    sheetLinks.forEach((a) => a.addEventListener("click", () => setMenu(false)));
+    document.addEventListener("pointerdown", (e) => {
+      if (!navSheet.hidden && !e.target.closest("#nav-sheet, #nav-menu-btn")) setMenu(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !navSheet.hidden) {
+        setMenu(false);
+        menuBtn.focus();
+      }
+    });
+  }
+
   let navScheduled = false;
   function updateNavAndFold() {
     navScheduled = false;
@@ -273,11 +316,16 @@
 
     const threshold = (bar ? bar.offsetHeight : 64) + 80;
     let activeIdx = 0;
+    let reached = false; // still in the hero / film, before section 01
     navSections.forEach((sec, idx) => {
-      if (sec && sec.getBoundingClientRect().top <= threshold) activeIdx = idx;
+      if (sec && sec.getBoundingClientRect().top <= threshold) {
+        activeIdx = idx;
+        reached = true;
+      }
     });
     if (scroll > 0 && Math.ceil(scroll) >= maxScroll - 4) {
       activeIdx = navLinks.length - 1;
+      reached = true;
     }
 
     if (navLinks[activeIdx] && currentLink !== navLinks[activeIdx]) {
@@ -286,6 +334,23 @@
       currentLink.setAttribute("aria-current", "location");
     }
     positionMarker(false);
+
+    if (menuBtn && menuLabel && navLinks[activeIdx]) {
+      const name = reached ? navLinks[activeIdx].textContent.trim() : "Sections";
+      if (menuLabel.textContent !== name) {
+        menuLabel.textContent = name;
+        menuBtn.setAttribute("aria-label", reached ? `Sections, current: ${name}` : "Sections");
+      }
+      sheetLinks.forEach((a, i) => {
+        const on = reached && i === activeIdx;
+        if (a.hasAttribute("aria-current") !== on) {
+          if (on) a.setAttribute("aria-current", "location");
+          else a.removeAttribute("aria-current");
+        }
+      });
+    }
+    // a page scroll dismisses the open menu (taps inside it are not scrolls)
+    if (navSheet && !navSheet.hidden && Math.abs(scroll - menuOpenY) > 80) setMenu(false);
   }
 
   function scheduleNav() {
@@ -990,8 +1055,10 @@
     }
 
     function setActiveVisual(idx) {
-      nodeBtns.forEach((b, i) => b.classList.toggle("active", i === idx));
-      thumbBtns.forEach((b, i) => b.classList.toggle("active", i === idx));
+      [nodeBtns, thumbBtns].forEach((list) => list.forEach((b, i) => {
+        b.classList.toggle("active", i === idx);
+        if (b.getAttribute("aria-pressed") !== String(i === idx)) b.setAttribute("aria-pressed", String(i === idx));
+      }));
     }
 
     function bindStepControls(list) {
@@ -1157,7 +1224,11 @@
       alphaSlider.value = String(alpha);
       alphaVal.textContent = alpha.toFixed(2);
       setRangeFill(alphaSlider);
-      presetChips.forEach((c) => c.classList.toggle("active", Math.abs(Number(c.dataset.alpha) - alpha) < 0.015));
+      presetChips.forEach((c) => {
+        const on = Math.abs(Number(c.dataset.alpha) - alpha) < 0.015;
+        c.classList.toggle("active", on);
+        if (c.getAttribute("aria-pressed") !== String(on)) c.setAttribute("aria-pressed", String(on));
+      });
     }
     setRangeFill(alphaSlider);
 
@@ -1646,16 +1717,27 @@
     }
 
     attachSegThumb(document.querySelector(".method-tab-list"), ".method-tab");
-    const mTabs = document.querySelectorAll(".method-tab");
+    const mTabs = Array.from(document.querySelectorAll(".method-tab"));
     const mPanels = document.querySelectorAll(".method-panel");
-    mTabs.forEach((tab) => {
-      tab.addEventListener("click", () => {
-        const key = tab.dataset.methodTab;
-        mTabs.forEach((t) => {
-          t.classList.toggle("active", t === tab);
-          t.setAttribute("aria-selected", String(t === tab));
-        });
-        mPanels.forEach((p) => p.classList.toggle("active", p.dataset.methodPanel === key));
+    function selectMethodTab(tab) {
+      const key = tab.dataset.methodTab;
+      mTabs.forEach((t) => {
+        t.classList.toggle("active", t === tab);
+        t.setAttribute("aria-selected", String(t === tab));
+        t.tabIndex = t === tab ? 0 : -1;
+      });
+      mPanels.forEach((p) => p.classList.toggle("active", p.dataset.methodPanel === key));
+    }
+    mTabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => selectMethodTab(tab));
+      // WAI-ARIA tabs: arrows / Home / End move between tabs
+      tab.addEventListener("keydown", (e) => {
+        const n = mTabs.length;
+        const to = { ArrowRight: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        selectMethodTab(mTabs[to]);
+        mTabs[to].focus();
       });
     });
   })();
@@ -1747,14 +1829,17 @@
       renderTraj();
     }
 
-    // Chip pair drawn on a crop (mirrors the DOM .roi-chip badges in section 02)
-    function drawCropChips(c, x, y, u, chips) {
+    // Chip pair drawn on a crop (mirrors the DOM .roi-chip badges in section 02).
+    // `text` may list fallbacks, longest first: the first that fits `maxW` is drawn.
+    function drawCropChips(c, x, y, u, chips, maxW) {
       c.save();
       c.font = `500 ${12 * u}px ${SANS}`;
       c.textBaseline = "middle";
       let cx = x;
       const h = 24 * u;
-      chips.forEach(([text, bg, fg]) => {
+      chips.forEach(([texts, bg, fg]) => {
+        const opts = Array.isArray(texts) ? texts : [texts];
+        const text = opts.find((t) => !maxW || c.measureText(t).width + 20 * u <= maxW) || opts[opts.length - 1];
         const w = c.measureText(text).width + 20 * u;
         c.fillStyle = bg;
         c.beginPath();
@@ -1816,8 +1901,10 @@
       encCtx.restore();
 
       const inset = 12 * u;
-      drawCropChips(encCtx, x1 + inset, y1 + inset, u, [[`Ocula · ×${peak.toFixed(2)} density`, "rgba(0, 0, 0, 0.48)", "#ffffff"]]);
-      drawCropChips(encCtx, x2 + inset, y2 + inset, u, [["Uniform · ×1.00 density", "rgba(0, 0, 0, 0.48)", "#ffffff"]]);
+      const fit = box - 2 * inset; // phones: shorter labels instead of spilling past the crop
+      const pk = `×${peak.toFixed(2)}`;
+      drawCropChips(encCtx, x1 + inset, y1 + inset, u, [[[`Ocula · ${pk} density`, `Ocula · ${pk}`, pk], "rgba(0, 0, 0, 0.48)", "#ffffff"]], fit);
+      drawCropChips(encCtx, x2 + inset, y2 + inset, u, [[["Uniform · ×1.00 density", "Uniform · ×1.00", "×1.00"], "rgba(0, 0, 0, 0.48)", "#ffffff"]], fit);
     }
 
     function renderTraj() {
@@ -1833,7 +1920,11 @@
       const gx = fr.prev ? fr.prev[0] + (fr.gaze[0] - fr.prev[0]) * ease : fr.gaze[0];
       const gy = fr.prev ? fr.prev[1] + (fr.gaze[1] - fr.prev[1]) * ease : fr.gaze[1];
 
-      tickBtns.forEach((b, i) => b.classList.toggle("active", i === idx));
+      tickBtns.forEach((b, i) => {
+        if (b.classList.contains("active") === (i === idx)) return;
+        b.classList.toggle("active", i === idx);
+        b.setAttribute("aria-pressed", String(i === idx));
+      });
 
       // Only repaint when something visible changed (gaze settles within ~0.5 s per step)
       const key = `${seqKey}|${idx}|${gx.toFixed(4)}|${gy.toFixed(4)}|${srcCanvas.width}|${encCanvas.width}`;
@@ -2067,7 +2158,8 @@
         if (isOurs) {
           out += `<text class="ch-n" x="${dX}" y="${mid + 4.5}" text-anchor="end" font-size="${fs}" font-weight="600" fill="${C.ink4}">—</text>`;
         } else {
-          const d = Math.round((ours.val - r.val) * 100) / 100;
+          // the paper's own Δ where it gives one (see data.js), else from the rounded values
+          const d = typeof r.d === "number" ? r.d : Math.round((ours.val - r.val) * 100) / 100;
           const sign = d > 0 ? `+${d.toFixed(2)}` : d < 0 ? `−${Math.abs(d).toFixed(2)}` : "0.00";
           const col = d > 0 ? C.pos : d < 0 ? C.neg : C.ink3;
           out += `<text class="ch-n" x="${dX}" y="${mid + 4.5}" text-anchor="end" font-size="${narrow ? 12 : 13}" font-weight="600" fill="${col}">${sign}</text>`;
@@ -2215,8 +2307,9 @@
         svg += `<rect class="bud-bar" x="${cx - barW - 1.5}" y="${baseY}" height="0" data-y="${cY.toFixed(1)}" data-height="${cH.toFixed(1)}" width="${barW}" rx="4" fill="${C.pruning}" style="transition: y 700ms ${EASE} ${i * 34}ms, height 700ms ${EASE} ${i * 34}ms"/>`;
         svg += `<rect class="bud-bar" x="${cx + 1.5}" y="${baseY}" height="0" data-y="${oY.toFixed(1)}" data-height="${oH.toFixed(1)}" width="${barW}" rx="4" fill="${C.ours}" style="transition: y 740ms ${EASE} ${i * 34 + 40}ms, height 740ms ${EASE} ${i * 34 + 40}ms"/>`;
 
-        const diff = oVal - cVal;
-        const dStr = diff > 0 ? `+${diff.toFixed(1)}` : diff.toFixed(1);
+        // round to 0.01 first so float noise (e.g. 0.7499…) never flips the last digit
+        const diff = Math.round((oVal - cVal) * 100) / 100;
+        const dStr = diff > 0 ? `+${diff.toFixed(1)}` : diff < 0 ? `−${Math.abs(diff).toFixed(1)}` : "0.0";
         const dCol = diff > 0 ? C.pos : diff < 0 ? C.neg : C.ink3;
         svg += `<text class="ch-n" x="${cx}" y="${Math.min(oY, cY) - 6}" text-anchor="middle" font-size="11" font-weight="600" fill="${dCol}">${dStr}</text>`;
         svg += `<text class="ch-t" x="${cx}" y="${H - 11}" text-anchor="middle" font-size="11" font-weight="500" fill="${C.ink3}">${DATA.budgetBenchShort[i]}</text>`;
@@ -2558,11 +2651,14 @@
         try {
           await navigator.clipboard.writeText(bib.textContent);
         } catch (_) {
+          // Older browsers / insecure contexts: copy from an off-screen field (no scroll jump)
           const ta = document.createElement("textarea");
           ta.value = bib.textContent;
+          ta.setAttribute("readonly", "");
+          ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;";
           document.body.appendChild(ta);
           ta.select();
-          document.execCommand("copy");
+          try { document.execCommand("copy"); } catch (_) {}
           document.body.removeChild(ta);
         }
         copyLbl.textContent = "Copied";

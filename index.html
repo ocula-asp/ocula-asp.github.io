@@ -3,24 +3,81 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Scroll reveals hide content only while scripts run. If main.js never arrives
+       (blocked, offline, or an error), the watchdog shows everything after 4 s. -->
+  <script>document.documentElement.classList.add("js");setTimeout(function(){if(!window.OculaReady)document.documentElement.classList.remove("js")},4000);</script>
   <meta name="color-scheme" content="light" />
   <meta name="theme-color" content="#ffffff" />
   <title>Ocula: Active Sparse Perception Makes Better Visual Encoders</title>
-  <meta name="description" content="Ocula: Active sparse perception via learned gaze and boundary-preserving foveated sampling. 75.5% fewer visual FLOPs, 4x fewer patches and visual tokens, reused across questions." />
+  <meta name="description" content="Ocula: Active sparse perception via learned gaze and boundary-preserving foveated sampling. 75.5% fewer visual FLOPs, 4× fewer patches and visual tokens, reused across questions." />
+  <meta name="author" content="Bixing Wu, Chenghan Yang, Lihe Yang, Yujia Zhang, Xiaoyang Wu, Hengshuang Zhao" />
+  <link rel="canonical" href="https://ocula-asp.github.io/" />
+
+  <!-- Link previews (1200 × 630 card) -->
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Ocula" />
   <meta property="og:url" content="https://ocula-asp.github.io/" />
   <meta property="og:title" content="Ocula: Active Sparse Perception Makes Better Visual Encoders" />
   <meta property="og:description" content="A visual encoder that uses its own sparse observations to decide where to look next — learned gaze, foveated sampling, one quarter of the patches." />
-  <meta property="og:image" content="https://ocula-asp.github.io/assets/img/teaser/ocula_pano.jpg" />
+  <meta property="og:image" content="https://ocula-asp.github.io/assets/img/social/ocula-card.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Ocula's learned gaze moving across a horse-jumping sequence, with its foveated sampling grid dense around the current gaze." />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M4 32C12 18.5 21.5 15.5 32 15.5S52 18.5 60 32C52 45.5 42.5 48.5 32 48.5S12 45.5 4 32Z' fill='%23EDF5FF' stroke='%232357B8' stroke-width='3.4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='9.6' fill='%23fff' stroke='%232C6EE2' stroke-width='2.8'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%232C6EE2'/%3E%3Ccircle cx='34' cy='30' r='1.6' fill='%23fff'/%3E%3C/svg%3E" />
+  <meta name="twitter:title" content="Ocula: Active Sparse Perception Makes Better Visual Encoders" />
+  <meta name="twitter:description" content="A visual encoder that uses its own sparse observations to decide where to look next — learned gaze, foveated sampling, one quarter of the patches." />
+  <meta name="twitter:image" content="https://ocula-asp.github.io/assets/img/social/ocula-card.jpg" />
+  <meta name="twitter:image:alt" content="Ocula's learned gaze moving across a horse-jumping sequence, with its foveated sampling grid dense around the current gaze." />
+
+  <!-- Citation metadata (Google Scholar, Zotero and other reference managers) -->
+  <meta name="citation_title" content="Ocula: Active Sparse Perception Makes Better Visual Encoders" />
+  <meta name="citation_author" content="Wu, Bixing" />
+  <meta name="citation_author_institution" content="Zhejiang University" />
+  <meta name="citation_author" content="Yang, Chenghan" />
+  <meta name="citation_author_institution" content="Tsinghua University" />
+  <meta name="citation_author" content="Yang, Lihe" />
+  <meta name="citation_author_institution" content="The University of Hong Kong" />
+  <meta name="citation_author" content="Zhang, Yujia" />
+  <meta name="citation_author_institution" content="The University of Hong Kong" />
+  <meta name="citation_author" content="Wu, Xiaoyang" />
+  <meta name="citation_author_institution" content="The University of Hong Kong" />
+  <meta name="citation_author" content="Zhao, Hengshuang" />
+  <meta name="citation_author_institution" content="The University of Hong Kong" />
+  <meta name="citation_publication_date" content="2026" />
+  <meta name="citation_arxiv_id" content="2612.02359" />
+  <meta name="citation_pdf_url" content="https://arxiv.org/pdf/2612.02359" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "ScholarlyArticle",
+    "headline": "Ocula: Active Sparse Perception Makes Better Visual Encoders",
+    "name": "Ocula: Active Sparse Perception Makes Better Visual Encoders",
+    "url": "https://ocula-asp.github.io/",
+    "sameAs": "https://arxiv.org/abs/2612.02359",
+    "image": "https://ocula-asp.github.io/assets/img/social/ocula-card.jpg",
+    "datePublished": "2026-12",
+    "keywords": "active sparse perception, learned gaze, foveated sampling, visual encoder, video question answering",
+    "author": [
+      { "@type": "Person", "name": "Bixing Wu", "affiliation": { "@type": "Organization", "name": "Zhejiang University" } },
+      { "@type": "Person", "name": "Chenghan Yang", "affiliation": { "@type": "Organization", "name": "Tsinghua University" } },
+      { "@type": "Person", "name": "Lihe Yang", "affiliation": { "@type": "Organization", "name": "The University of Hong Kong" } },
+      { "@type": "Person", "name": "Yujia Zhang", "affiliation": { "@type": "Organization", "name": "The University of Hong Kong" } },
+      { "@type": "Person", "name": "Xiaoyang Wu", "affiliation": { "@type": "Organization", "name": "The University of Hong Kong" } },
+      { "@type": "Person", "name": "Hengshuang Zhao", "affiliation": { "@type": "Organization", "name": "The University of Hong Kong" } }
+    ]
+  }
+  </script>
+  <link rel="icon" href="favicon.ico" sizes="32x32" />
+  <link rel="icon" href="assets/img/icon/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="assets/img/icon/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <!-- Web fonts load without blocking first paint: the stacks start with system fonts
        (SF on Apple devices), so the page renders immediately and swaps in when ready. -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&display=swap" media="print" onload="this.media='all'" />
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&display=swap" /></noscript>
-  <link rel="stylesheet" href="assets/css/style.css?v=20261202c" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap" /></noscript>
+  <link rel="stylesheet" href="assets/css/style.css?v=20261202d" />
   <!-- Figure 1 waits for all of these; let the preload scanner fetch them before main.js runs -->
   <link rel="preload" as="image" href="assets/img/teaser/ocula_pano.jpg" fetchpriority="high" />
   <link rel="preload" as="image" href="assets/img/teaser/human_fovea.jpg" fetchpriority="high" />
@@ -58,6 +115,20 @@
         <a href="#trajectories" class="nav-link">Demos</a>
         <a href="#evidence" class="nav-link">Results</a>
         <a href="#cite" class="nav-link">BibTeX</a>
+      </nav>
+
+      <!-- Phones: the section links fold into a menu that names the current section -->
+      <button class="nav-menu-btn" id="nav-menu-btn" type="button" aria-expanded="false" aria-controls="nav-sheet" aria-label="Sections">
+        <span class="nav-menu-label" id="nav-menu-label" aria-hidden="true">Sections</span>
+        <svg class="nav-menu-chev" viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true"><path d="M3 4.6 6 7.6l3-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <nav class="nav-sheet" id="nav-sheet" aria-label="Sections" hidden>
+        <a href="#overview" class="nav-sheet-link"><span class="kicker-num" aria-hidden="true">01</span>Overview</a>
+        <a href="#playground" class="nav-sheet-link"><span class="kicker-num" aria-hidden="true">02</span>Gaze Lens</a>
+        <a href="#method" class="nav-sheet-link"><span class="kicker-num" aria-hidden="true">03</span>Method</a>
+        <a href="#trajectories" class="nav-sheet-link"><span class="kicker-num" aria-hidden="true">04</span>Demos</a>
+        <a href="#evidence" class="nav-sheet-link"><span class="kicker-num" aria-hidden="true">05</span>Results</a>
+        <a href="#cite" class="nav-sheet-link"><span class="kicker-num" aria-hidden="true"></span>BibTeX</a>
       </nav>
     </div>
   </header>
@@ -126,7 +197,7 @@
             <span class="aff-sep" aria-hidden="true">·</span>
             <span><sup>2</sup> Tsinghua University</span>
             <span class="aff-sep" aria-hidden="true">·</span>
-            <span><sup>3</sup> University of Hong Kong</span>
+            <span><sup>3</sup> The University of Hong Kong</span>
           </div>
           <div class="author-notes">
             <span><sup>*</sup> Equal contribution</span>
@@ -155,20 +226,23 @@
             <span>Video</span>
           </a>
           <span class="res-sep" aria-hidden="true"></span>
-          <a href="#cite" class="res-link" title="Code coming soon on HKU-SAIL">
+          <!-- Not released yet: at release, turn these two into <a class="res-link" href="…"> and drop the tag -->
+          <span class="res-link is-soon" title="Code release coming soon">
             <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
               <path fill-rule="evenodd" clip-rule="evenodd" d="M8 1.5a6.5 6.5 0 0 0-2.05 12.67c.32.06.44-.14.44-.31v-1.1c-1.81.39-2.19-.87-2.19-.87-.3-.75-.72-.95-.72-.95-.59-.4.04-.4.04-.4.65.05 1 .67 1 .67.58.99 1.52.7 1.89.54.06-.42.23-.7.41-.87-1.44-.16-2.96-.72-2.96-3.22 0-.71.25-1.29.67-1.75-.07-.16-.29-.82.06-1.72 0 0 .55-.18 1.79.67a6.2 6.2 0 0 1 3.26 0c1.24-.85 1.79-.67 1.79-.67.35.9.13 1.56.06 1.72.42.46.67 1.04.67 1.75 0 2.51-1.52 3.06-2.97 3.22.23.2.44.6.44 1.21v1.79c0 .17.12.37.44.31A6.5 6.5 0 0 0 8 1.5Z"/>
             </svg>
             <span>Code</span>
-          </a>
+            <span class="soon-tag">Soon</span>
+          </span>
           <span class="res-sep" aria-hidden="true"></span>
-          <a href="#cite" class="res-link">
+          <span class="res-link is-soon" title="Model checkpoints coming soon">
             <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M8 1.8 13.4 4.9v6.2L8 14.2 2.6 11.1V4.9L8 1.8Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
               <path d="M2.8 5.1 8 8.1l5.2-3M8 8.1v6" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
             </svg>
             <span>Checkpoints</span>
-          </a>
+            <span class="soon-tag">Soon</span>
+          </span>
           <span class="res-sep" aria-hidden="true"></span>
           <a href="#playground" class="res-link">
             <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -193,7 +267,7 @@
               <span>Human Eyes</span>
             </div>
             <div class="teaser-human-frame">
-              <canvas id="teaser-human-canvas" width="620" height="786" aria-label="Human foveal sampling density and saccade illustration"></canvas>
+              <canvas id="teaser-human-canvas" width="620" height="786" role="img" aria-label="Human foveal sampling density and saccade illustration"></canvas>
             </div>
           </div>
 
@@ -211,7 +285,7 @@
             </div>
 
             <div class="teaser-pano-frame">
-              <canvas id="teaser-pano-canvas" width="1444" height="480" aria-label="Ocula active sparse perception trajectory over horse jumping sequence"></canvas>
+              <canvas id="teaser-pano-canvas" width="1444" height="480" role="img" aria-label="Ocula active sparse perception trajectory over horse jumping sequence"></canvas>
             </div>
 
             <!-- Synchronized Timeline Bar (Faithful to Paper Figure 1) -->
@@ -363,7 +437,7 @@
 
         <div class="playground-shell scroll-scale" id="playground-shell">
           <div class="playground-controls">
-            <div class="scene-selector" role="tablist" aria-label="Choose scene" id="pg-scene-pills">
+            <div class="scene-selector" role="group" aria-label="Choose scene" id="pg-scene-pills">
               <button class="pill-btn active" type="button" data-scene="horse">Horse jump</button>
               <button class="pill-btn" type="button" data-scene="flute">Flute recital</button>
               <button class="pill-btn" type="button" data-scene="elk">Elk &amp; apple</button>
@@ -386,11 +460,11 @@
                   </div>
                   <input type="range" id="alpha-slider" min="0" max="0.60" step="0.01" value="0.43" />
                 </div>
-                <div class="alpha-presets range-labels" aria-label="Warp strength presets">
-                  <button type="button" class="mini-chip is-start" data-alpha="0" style="--p:0"><b>0</b><span>Uniform</span></button>
-                  <button type="button" class="mini-chip" data-alpha="0.26" style="--p:0.4333"><b>0.26</b></button>
-                  <button type="button" class="mini-chip active" data-alpha="0.43" style="--p:0.7167"><b>0.43</b><span>Default</span></button>
-                  <button type="button" class="mini-chip is-end" data-alpha="0.60" style="--p:1"><b>0.60</b><span>Strong</span></button>
+                <div class="alpha-presets range-labels" role="group" aria-label="Warp strength presets">
+                  <button type="button" aria-pressed="false" class="mini-chip is-start" data-alpha="0" style="--p:0"><b>0</b><span>Uniform</span></button>
+                  <button type="button" aria-pressed="false" class="mini-chip" data-alpha="0.26" style="--p:0.4333"><b>0.26</b></button>
+                  <button type="button" aria-pressed="true" class="mini-chip active" data-alpha="0.43" style="--p:0.7167"><b>0.43</b><span>Default</span></button>
+                  <button type="button" aria-pressed="false" class="mini-chip is-end" data-alpha="0.60" style="--p:1"><b>0.60</b><span>Strong</span></button>
                 </div>
               </div>
             </div>
@@ -404,10 +478,10 @@
                 <span class="mono-meta pg-meta">Gaze <span id="pg-coord-pill">(0.47, 0.42)</span></span>
               </div>
               <div class="pg-canvas-wrap">
-                <canvas id="pg-source-canvas" width="760" height="456" aria-label="Interactive source frame with foveated Moser sampling grid"></canvas>
+                <canvas id="pg-source-canvas" width="760" height="456" role="img" aria-label="Interactive source frame with foveated Moser sampling grid"></canvas>
               </div>
               <p class="pg-caption">
-                <strong>Equal-mass cells.</strong> They shrink near the gaze and widen in the periphery&#8288;—finer pixels inside the lens, coarse context everywhere else.
+                <strong>Equal-mass cells.</strong> They shrink near the gaze and widen in the periphery&#8288;—finer pixels inside the lens, coarse context everywhere else. On this 5:3 frame, the nominal 64-patch budget is fitted to a 10&nbsp;×&nbsp;6 grid.
               </p>
             </div>
 
@@ -419,7 +493,7 @@
                   <span class="mono-meta">foveated · 60 patches</span>
                 </div>
                 <div class="pg-canvas-wrap pg-small-wrap is-ocula">
-                  <canvas id="pg-warped-canvas" width="500" height="300" aria-label="Un-distorted local ROI pixels retained by Ocula foveated resampling"></canvas>
+                  <canvas id="pg-warped-canvas" width="500" height="300" role="img" aria-label="Un-distorted local ROI pixels retained by Ocula foveated resampling"></canvas>
                   <div class="roi-overlay-badges">
                     <span class="roi-chip" id="pg-roi-density">×1.95 density</span>
                   </div>
@@ -432,7 +506,7 @@
                   <span class="mono-meta">same 60-patch budget</span>
                 </div>
                 <div class="pg-canvas-wrap pg-small-wrap">
-                  <canvas id="pg-uniform-canvas" width="500" height="300" aria-label="Un-distorted local ROI pixels retained by Uniform sparse sampling"></canvas>
+                  <canvas id="pg-uniform-canvas" width="500" height="300" role="img" aria-label="Un-distorted local ROI pixels retained by Uniform sparse sampling"></canvas>
                   <div class="roi-overlay-badges">
                     <span class="roi-chip">×1.00 density</span>
                   </div>
@@ -462,7 +536,7 @@
 
         <div class="method-diagram-card scroll-scale" id="loop-diagram-card">
           <div class="diagram-toolbar">
-            <div class="diagram-steps-nav" id="loop-step-tabs" role="tablist" aria-label="Pipeline steps">
+            <div class="diagram-steps-nav" id="loop-step-tabs" role="group" aria-label="Pipeline steps">
               <button class="loop-pill active" type="button" data-loop-step="0"><span class="step-num">01</span>Foveated resampling</button>
               <button class="loop-pill" type="button" data-loop-step="1"><span class="step-num">02</span>Sparse encoding</button>
               <button class="loop-pill" type="button" data-loop-step="2"><span class="step-num">03</span>Next-gaze prediction</button>
@@ -642,7 +716,7 @@
             </svg>
           </div>
 
-          <div class="diagram-caption-bar" id="loop-step-caption" aria-live="polite">
+          <div class="diagram-caption-bar" id="loop-step-caption">
             <p><strong>Foveated resampling.</strong> Given gaze <span class="math-var">g<sub>t</sub></span>, the boundary-preserving Moser density flow resamples both frames of pair <span class="math-var">I<sub>t</sub></span> under a fixed 64-patch budget&#8288;—dense near gaze, coarse in the periphery, full-frame coverage preserved.</p>
           </div>
         </div>
@@ -650,19 +724,19 @@
         <!-- Compact 3-Tab Technical Summary -->
         <div class="method-tabs-card rv" data-particle-mode="quiet">
           <div class="method-tab-list" role="tablist" aria-label="Architecture components">
-            <button class="method-tab active" type="button" data-method-tab="sampling" role="tab" aria-selected="true">
+            <button class="method-tab active" type="button" data-method-tab="sampling" role="tab" aria-selected="true" id="mtab-sampling" aria-controls="mpanel-sampling" tabindex="0">
               <span class="tab-num">01</span>Foveated sampling
             </button>
-            <button class="method-tab" type="button" data-method-tab="predictor" role="tab" aria-selected="false">
+            <button class="method-tab" type="button" data-method-tab="predictor" role="tab" aria-selected="false" id="mtab-predictor" aria-controls="mpanel-predictor" tabindex="-1">
               <span class="tab-num">02</span>Recurrent gaze predictor
             </button>
-            <button class="method-tab" type="button" data-method-tab="training" role="tab" aria-selected="false">
+            <button class="method-tab" type="button" data-method-tab="training" role="tab" aria-selected="false" id="mtab-training" aria-controls="mpanel-training" tabindex="-1">
               <span class="tab-num">03</span>Ranked teacher training
             </button>
           </div>
 
           <div class="method-tab-panels">
-            <div class="method-panel active" data-method-panel="sampling">
+            <div class="method-panel active" data-method-panel="sampling" id="mpanel-sampling" role="tabpanel" aria-labelledby="mtab-sampling">
               <div class="method-panel-grid">
                 <div>
                   <h3>Equal sampling mass, adaptive spatial resolution.</h3>
@@ -702,7 +776,7 @@
               </div>
             </div>
 
-            <div class="method-panel" data-method-panel="predictor">
+            <div class="method-panel" data-method-panel="predictor" id="mpanel-predictor" role="tabpanel" aria-labelledby="mtab-predictor">
               <div class="method-panel-grid">
                 <div>
                   <h3>Transsaccadic memory and anchored box decoding.</h3>
@@ -752,7 +826,7 @@
               </div>
             </div>
 
-            <div class="method-panel" data-method-panel="training">
+            <div class="method-panel" data-method-panel="training" id="mpanel-training" role="tabpanel" aria-labelledby="mtab-training">
               <div class="method-panel-grid">
                 <div>
                   <h3>Two-stage adaptation and ranked supervision.</h3>
@@ -815,7 +889,7 @@
       <div class="container">
         <div class="section-header">
           <div class="section-kicker rv"><span class="kicker-num">04</span> Demos</div>
-          <h2 class="section-title rv">Saccades. Local tracking. Revisits.<br /><span class="title-muted">Without ever seeing a question.</span></h2>
+          <h2 class="section-title rv">Saccades. Local&nbsp;tracking. Revisits.<br /><span class="title-muted">Without ever seeing a question.</span></h2>
           <p class="section-lead rv">
             Driven only by what it has already seen, Ocula alternates between long saccades across interacting actors,
             local refinements around fine structure, and timely revisits as events unfold&#8288;—preserving answer-relevant
@@ -824,7 +898,7 @@
         </div>
 
         <div class="console-shell scroll-scale" id="traj-console-shell" data-particle-mode="quiet">
-          <div class="console-pills-row" id="traj-pills" role="tablist" aria-label="Select demo sequence">
+          <div class="console-pills-row" id="traj-pills" role="group" aria-label="Select demo sequence">
             <button class="console-pill active" type="button" data-seq="table_tennis">
               Table tennis<span class="pill-bench">Video-MME</span>
             </button>
@@ -855,7 +929,7 @@
                 <span class="mono-meta" id="traj-step-meta">α 0.43 · 64 patches</span>
               </div>
               <div class="console-canvas-box">
-                <canvas id="traj-source-canvas" width="660" height="495" aria-label="Video frame with Ocula's learned gaze, saccade and foveated sampling grid"></canvas>
+                <canvas id="traj-source-canvas" width="660" height="495" role="img" aria-label="Video frame with Ocula's learned gaze, saccade and foveated sampling grid"></canvas>
               </div>
             </div>
 
@@ -864,7 +938,7 @@
                 <span class="pane-title">Resolution at the gaze</span>
               </div>
               <div class="console-canvas-box zoom-box">
-                <canvas id="traj-encoder-canvas" width="280" height="560" data-fill="1" aria-label="Undistorted crops around the gaze: Ocula versus uniform sampling at the same budget"></canvas>
+                <canvas id="traj-encoder-canvas" width="280" height="560" data-fill="1" role="img" aria-label="Undistorted crops around the gaze: Ocula versus uniform sampling at the same budget"></canvas>
               </div>
             </div>
           </div>
@@ -882,11 +956,11 @@
                 <input type="range" id="traj-range" min="0" max="4" step="0.01" value="0" aria-label="Scrub trajectory timeline" />
               </div>
               <div class="scrubber-ticks range-labels" id="traj-ticks">
-                <button type="button" class="tick-btn active" data-tidx="0" style="--p:0"><i class="tk-t">t</i></button>
-                <button type="button" class="tick-btn" data-tidx="1" style="--p:0.25"><i class="tk-t">t</i><span class="tk-sp"> </span>+<span class="tk-sp"> </span>0.6 s</button>
-                <button type="button" class="tick-btn" data-tidx="2" style="--p:0.5"><i class="tk-t">t</i><span class="tk-sp"> </span>+<span class="tk-sp"> </span>1.2 s</button>
-                <button type="button" class="tick-btn" data-tidx="3" style="--p:0.75"><i class="tk-t">t</i><span class="tk-sp"> </span>+<span class="tk-sp"> </span>1.8 s</button>
-                <button type="button" class="tick-btn is-end" data-tidx="4" style="--p:1"><i class="tk-t">t</i><span class="tk-sp"> </span>+<span class="tk-sp"> </span>2.4 s</button>
+                <button type="button" aria-pressed="true" class="tick-btn active" data-tidx="0" style="--p:0"><i class="tk-t">t</i></button>
+                <button type="button" aria-pressed="false" class="tick-btn" data-tidx="1" style="--p:0.25"><i class="tk-t">t</i><span class="tk-sp"> </span>+<span class="tk-sp"> </span>0.6 s</button>
+                <button type="button" aria-pressed="false" class="tick-btn" data-tidx="2" style="--p:0.5"><i class="tk-t">t</i><span class="tk-sp"> </span>+<span class="tk-sp"> </span>1.2 s</button>
+                <button type="button" aria-pressed="false" class="tick-btn" data-tidx="3" style="--p:0.75"><i class="tk-t">t</i><span class="tk-sp"> </span>+<span class="tk-sp"> </span>1.8 s</button>
+                <button type="button" aria-pressed="false" class="tick-btn is-end" data-tidx="4" style="--p:1"><i class="tk-t">t</i><span class="tk-sp"> </span>+<span class="tk-sp"> </span>2.4 s</button>
               </div>
             </div>
 
@@ -927,14 +1001,14 @@
               <p class="chart-subtitle" id="bench-subtitle">Perception Test · Visual perception · 19,140 questions</p>
             </div>
             <div class="chart-controls-right">
-              <div class="segmented-control small-seg" id="bench-filter-seg" role="tablist" aria-label="Language model">
+              <div class="segmented-control small-seg" id="bench-filter-seg" role="group" aria-label="Language model">
                 <button class="seg-btn active" type="button" data-filter="qwen8b">Qwen3-VL-8B</button>
                 <button class="seg-btn" type="button" data-filter="qwen4b">Qwen3-VL-4B</button>
               </div>
             </div>
           </div>
 
-          <div class="benchmark-tabs" id="benchmark-tabs" role="tablist" aria-label="Select video QA benchmark"></div>
+          <div class="benchmark-tabs" id="benchmark-tabs" role="group" aria-label="Select video QA benchmark"></div>
           <div class="svg-chart-wrap" id="benchmark-svg-container"></div>
 
           <p class="chart-footnote" id="bench-footnote">
@@ -983,7 +1057,7 @@
             </div>
 
             <div class="budget-slider-controls">
-              <div class="budget-pills" id="budget-setting-pills" role="tablist" aria-label="Budget setting">
+              <div class="budget-pills" id="budget-setting-pills" role="group" aria-label="Budget setting">
                 <button class="b-pill" type="button" data-bidx="2">32p · 0.3&nbsp;s <span class="b-tok">1.03×</span></button>
                 <button class="b-pill active" type="button" data-bidx="1">64p · 0.6&nbsp;s <span class="b-tok">1.00×</span></button>
                 <button class="b-pill" type="button" data-bidx="0">128p · 1.2&nbsp;s <span class="b-tok">1.09×</span></button>
@@ -1014,7 +1088,7 @@
                 <rect x="5" y="5" width="9" height="9" rx="2" stroke="currentColor" stroke-width="1.5"/>
                 <path d="M3 11V3C3 2.44772 3.44772 2 4 2H11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
               </svg>
-              <span id="copy-bibtex-label">Copy</span>
+              <span id="copy-bibtex-label" aria-live="polite">Copy</span>
             </button>
           </div>
           <pre class="bibtex-code" id="bibtex-block">@article{wu2026ocula,
@@ -1045,19 +1119,21 @@
         </div>
         <p class="footer-tagline">Active Sparse Perception Makes Better Visual Encoders.</p>
       </div>
-      <div class="footer-right">
-        <a href="#top" class="footer-link">
+      <nav class="footer-right" aria-label="Footer">
+        <a href="https://arxiv.org/abs/2612.02359" class="footer-link" target="_blank" rel="noopener noreferrer">arXiv</a>
+        <a href="#cite" class="footer-link">BibTeX</a>
+        <a href="#top" class="footer-link footer-top">
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 10V2.2M2.6 5.4 6 2l3.4 3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
           Back to top
         </a>
-      </div>
+      </nav>
     </div>
   </footer>
 
   <!-- Modular Vanilla JS (Zero External Dependencies) -->
-  <script src="assets/js/data.js?v=20261202c"></script>
-  <script src="assets/js/moser.js?v=20261202c"></script>
-  <script src="assets/js/particles.js?v=20261202c"></script>
-  <script src="assets/js/main.js?v=20261202c"></script>
+  <script src="assets/js/data.js?v=20261202d"></script>
+  <script src="assets/js/moser.js?v=20261202d"></script>
+  <script src="assets/js/particles.js?v=20261202d"></script>
+  <script src="assets/js/main.js?v=20261202d"></script>
 </body>
 </html>
