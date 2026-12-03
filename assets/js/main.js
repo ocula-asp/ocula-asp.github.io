@@ -1206,9 +1206,9 @@
 
       const mult = grid.peakLinear.toFixed(2);
       if (coordPill) coordPill.textContent = `(${curGaze[0].toFixed(2)}, ${curGaze[1].toFixed(2)})`;
-      if (densityPill) densityPill.textContent = `×${mult} density`;
+      if (densityPill) densityPill.textContent = `${mult}× linear density`;
       if (roiAlphaBadge) roiAlphaBadge.textContent = `α ${alpha.toFixed(2)}`;
-      if (roiDensBadge) roiDensBadge.textContent = `×${mult} density`;
+      if (roiDensBadge) roiDensBadge.textContent = `${mult}× linear density`;
     }
 
     function updateFromPointer(e) {
@@ -1908,9 +1908,9 @@
 
       const inset = 12 * u;
       const fit = box - 2 * inset; // phones: shorter labels instead of spilling past the crop
-      const pk = `×${peak.toFixed(2)}`;
-      drawCropChips(encCtx, x1 + inset, y1 + inset, u, [[[`Ocula · ${pk} density`, `Ocula · ${pk}`, pk], "rgba(0, 0, 0, 0.48)", "#ffffff"]], fit);
-      drawCropChips(encCtx, x2 + inset, y2 + inset, u, [[["Uniform · ×1.00 density", "Uniform · ×1.00", "×1.00"], "rgba(0, 0, 0, 0.48)", "#ffffff"]], fit);
+      const pk = `${peak.toFixed(2)}×`;
+      drawCropChips(encCtx, x1 + inset, y1 + inset, u, [[[`Ocula · ${pk} linear density`, `Ocula · ${pk}`, pk], "rgba(0, 0, 0, 0.48)", "#ffffff"]], fit);
+      drawCropChips(encCtx, x2 + inset, y2 + inset, u, [[["Uniform · 1.00× linear density", "Uniform · 1.00×", "1.00×"], "rgba(0, 0, 0, 0.48)", "#ffffff"]], fit);
     }
 
     function renderTraj() {
@@ -2045,6 +2045,7 @@
 
     let activeBench = "perception";
     let activeFilter = "qwen8b";
+    const benchTakeaway = document.getElementById("bench-takeaway");
     const benchFoot = document.getElementById("bench-footnote");
 
     DATA.benchmarks.forEach((b) => {
@@ -2091,10 +2092,21 @@
         .filter((g) => g.rows.length);
 
       benchSub.textContent = `${meta.name} · ${meta.cat} · ${meta.questions}${is4B ? " · Qwen3-VL-4B" : ""}`;
+      if (benchTakeaway) {
+        benchTakeaway.textContent = "";
+        const lead = is4B ? meta.lead4B : meta.lead;
+        const body = is4B ? meta.takeaway4B : meta.takeaway;
+        if (lead) {
+          const b = document.createElement("strong");
+          b.textContent = lead;
+          benchTakeaway.append(b, " ");
+        }
+        if (body) benchTakeaway.append(body);
+      }
       if (benchFoot) {
         benchFoot.textContent = is4B
-          ? "Controlled comparison with a separately trained Qwen3-VL-4B model at 64 patches and 16 LLM visual tokens per frame pair. Δ is Ocula minus each method, in points."
-          : "All methods share a nominal budget of 16 LLM visual tokens per frame pair. Δ is Ocula minus each method, in points. Dashed line: Dense Uniform, 256 patches and 4× tokens.";
+          ? "Controlled comparison using a separately trained Qwen3-VL-4B model at 64 input patches and 16 LLM visual tokens per frame pair. Δ denotes Ocula minus each baseline in percentage points."
+          : "All methods operate at a nominal budget of 16 LLM visual tokens per frame pair (or under Ocula’s per-video token cap). Δ denotes Ocula minus each baseline in percentage points; dashed line marks Dense Uniform (256 patches, 64 tokens).";
       }
 
       const wrapW = benchSvgWrap.clientWidth || 1040;
@@ -2292,8 +2304,8 @@
       let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ocula versus fixed Center across eight benchmarks">`;
       svg += `<rect x="${W - 176}" y="5" width="9" height="9" rx="2.5" fill="${C.ours}"/>`;
       svg += `<text class="ch-t" x="${W - 162}" y="13" font-size="12" font-weight="600" fill="${C.ink}">Ocula</text>`;
-      svg += `<rect x="${W - 108}" y="5" width="9" height="9" rx="2.5" fill="${C.pruning}"/>`;
-      svg += `<text class="ch-t" x="${W - 94}" y="13" font-size="12" font-weight="500" fill="${C.ink2}">Fixed Center</text>`;
+      svg += `<rect x="${W - 96}" y="5" width="9" height="9" rx="2.5" fill="${C.pruning}"/>`;
+      svg += `<text class="ch-t" x="${W - 82}" y="13" font-size="12" font-weight="500" fill="${C.ink2}">Center</text>`;
 
       [30, 50, 70, 90].forEach((val) => {
         const y = padT + plotH * (1 - (val - lo) / span);

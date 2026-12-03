@@ -77,7 +77,7 @@
        (SF on Apple devices), so the page renders immediately and swaps in when ready. -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap" media="print" onload="this.media='all'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap" /></noscript>
-  <link rel="stylesheet" href="assets/css/style.css?v=20261203b" />
+  <link rel="stylesheet" href="assets/css/style.css?v=20261203c" />
   <!-- Figure 1 waits for all of these; let the preload scanner fetch them before main.js runs -->
   <link rel="preload" as="image" href="assets/img/teaser/ocula_pano.jpg" fetchpriority="high" />
   <link rel="preload" as="image" href="assets/img/teaser/human_fovea.jpg" fetchpriority="high" />
@@ -110,7 +110,7 @@
 
       <nav class="nav-links" id="main-nav" aria-label="Primary navigation">
         <a href="#overview" class="nav-link" aria-current="location">Overview</a>
-        <a href="#playground" class="nav-link">Gaze Lens</a>
+        <a href="#playground" class="nav-link">Gaze</a>
         <a href="#method" class="nav-link">Method</a>
         <a href="#trajectories" class="nav-link">Demos</a>
         <a href="#evidence" class="nav-link">Results</a>
@@ -124,7 +124,7 @@
       </button>
       <nav class="nav-sheet" id="nav-sheet" aria-label="Sections" hidden>
         <a href="#overview" class="nav-sheet-link"><span class="kicker-num" aria-hidden="true">01</span>Overview</a>
-        <a href="#playground" class="nav-sheet-link"><span class="kicker-num" aria-hidden="true">02</span>Gaze Lens</a>
+        <a href="#playground" class="nav-sheet-link"><span class="kicker-num" aria-hidden="true">02</span>Gaze</a>
         <a href="#method" class="nav-sheet-link"><span class="kicker-num" aria-hidden="true">03</span>Method</a>
         <a href="#trajectories" class="nav-sheet-link"><span class="kicker-num" aria-hidden="true">04</span>Demos</a>
         <a href="#evidence" class="nav-sheet-link"><span class="kicker-num" aria-hidden="true">05</span>Results</a>
@@ -344,8 +344,8 @@
       <div class="film-stage" id="film-stage">
         <div class="film-shell" id="film-shell" data-state="idle">
           <video class="film-video" id="film-video" muted playsinline preload="metadata" aria-label="Ocula overview film">
-            <source src="assets/video/ocula-film-720.mp4?v=20261203b" type="video/mp4" media="(max-width: 760px)" />
-            <source src="assets/video/ocula-film.mp4?v=20261203b" type="video/mp4" />
+            <source src="assets/video/ocula-film-720.mp4?v=20261203c" type="video/mp4" media="(max-width: 760px)" />
+            <source src="assets/video/ocula-film.mp4?v=20261203c" type="video/mp4" />
           </video>
           <img class="film-poster" src="assets/video/ocula-film-poster.jpg" width="1920" height="1080" alt="" aria-hidden="true" loading="lazy" decoding="async" />
           <div class="film-ctrl" id="film-ctrl">
@@ -374,33 +374,34 @@
       <div class="container">
         <div class="section-header">
           <div class="section-kicker rv"><span class="kicker-num">01</span> Overview</div>
-          <h2 class="section-title rv">Uniform grids waste compute.<br /><span class="title-muted">Learned gaze reallocates detail.</span></h2>
+          <h2 class="section-title rv">Uniform grids sample everywhere equally.<br /><span class="title-muted">Learned gaze guides where to look next.</span></h2>
           <p class="section-lead rv">
-            Typical video encoders spread patches uniformly across every frame, trading off spatial detail,
-            frame rate, and temporal span&#8288;—and token pruning still pays the full dense vision cost before
-            dropping tokens. <strong>Ocula</strong> allocates resolution <em>before encoding</em>: the encoder
-            uses its own sparse observations to steer learned gaze on the next input, keeping fine detail near
-            gaze and coarse coverage of the full frame under a fixed patch budget. The result is a
-            question-independent representation, reused for every question about the clip.
+            Human vision builds a rich understanding of the world by gathering detail as we direct our gaze over time.
+            Yet typical visual encoders that process video as uniform dense grids must trade off spatial resolution,
+            sampling frequency, and temporal span. We explore <strong>active sparse perception</strong>, in which a
+            visual encoder uses its own sparse observations to guide spatial sampling of the next input. Our prototype,
+            <strong>Ocula</strong>, implements this principle through learned gaze. This gaze-guided foveated sampling
+            preserves fine detail near the gaze and coarse coverage of the full frame under a fixed patch budget,
+            forming a question-independent representation reused across subsequent queries.
           </p>
         </div>
 
         <div class="kpi-grid">
           <article class="kpi-card rv rv-stagger" style="--stagger:0">
-            <div class="kpi-label">Visual compute savings</div>
+            <div class="kpi-label">Vision compute saved</div>
             <div class="kpi-value accent-blue"><span class="count-up" data-target="75.5" data-decimals="1">75.5</span><span class="kpi-unit">%</span></div>
             <p class="kpi-desc">
-              Fewer visual FLOPs per frame pair than token pruning baselines
+              Lower visual FLOPs per frame pair than dense encoding and token pruning
               (<span class="mono-inline">55.5</span> vs. <span class="mono-inline">226.7 GFLOPs</span>).
             </p>
           </article>
 
           <article class="kpi-card rv rv-stagger" style="--stagger:1">
-            <div class="kpi-label">Fixed sparse budget</div>
+            <div class="kpi-label">Patch &amp; token reduction</div>
             <div class="kpi-value"><span class="count-up" data-target="4" data-decimals="0">4</span><span class="kpi-unit">×</span></div>
             <p class="kpi-desc">
               Fewer input patches (<span class="mono-inline">64</span> vs. <span class="mono-inline">256</span>)
-              and LLM visual tokens (<span class="mono-inline">16</span> vs. <span class="mono-inline">64</span>) per pair.
+              and LLM visual tokens (<span class="mono-inline">16</span> vs. <span class="mono-inline">64</span>) per frame pair.
             </p>
           </article>
 
@@ -408,17 +409,17 @@
             <div class="kpi-label">Perception Test accuracy</div>
             <div class="kpi-value"><span class="count-up" data-target="68.53" data-decimals="2">68.53</span><span class="kpi-unit">%</span></div>
             <p class="kpi-desc">
-              Within <span class="mono-inline">0.52 pts</span> of Dense Uniform (<span class="mono-inline">69.05%</span>)
-              at one quarter of the visual budget.
+              Within <span class="mono-inline">0.52 pts</span> of dense encoding (<span class="mono-inline">69.05%</span>)&#8288;—and
+              <span class="mono-inline">+6.31 pts</span> over uniform sparse&#8288;—at <span class="mono-inline">1/4</span> the budget.
             </p>
           </article>
 
           <article class="kpi-card rv rv-stagger" style="--stagger:3">
-            <div class="kpi-label">Beats fixed Center</div>
+            <div class="kpi-label">Wins over fixed center</div>
             <div class="kpi-value accent-mint"><span class="count-up" data-target="8" data-decimals="0">8</span><span class="kpi-unit"> / 8</span></div>
             <p class="kpi-desc">
-              Controlled wins across all 8 video QA benchmarks (<span class="mono-inline">39,141</span> questions)
-              with encoder and budget fixed.
+              Outperforms a fixed center gaze across all 8 video QA benchmarks (<span class="mono-inline">39,141</span> questions)
+              under identical warp and budget.
             </p>
           </article>
         </div>
@@ -426,18 +427,19 @@
     </section>
 
     <!-- =========================================================
-         02 · GAZE LENS — Interactive Un-Distorted Resampling Comparison
+         02 · GAZE — Gaze-Guided Spatial Resampling Comparison
          ========================================================= -->
     <section class="section" id="playground" data-particle-mode="quiet">
       <div class="container">
         <div class="section-header">
-          <div class="section-kicker rv"><span class="kicker-num">02</span> Gaze Lens</div>
-          <h2 class="section-title rv">Move the gaze.<br /><span class="title-muted">See the resolution shift.</span></h2>
+          <div class="section-kicker rv"><span class="kicker-num">02</span> Gaze</div>
+          <h2 class="section-title rv">Same patch budget.<br /><span class="title-muted">Finer sampling where gaze lands.</span></h2>
           <p class="section-lead rv">
-            Ocula resamples each frame with a boundary-preserving Cauchy–Moser density flow, so every patch
-            carries equal sampling mass. Drag across the frame or change the warp strength
-            <span class="math-var">α</span> to compare the <strong>effective resolution</strong> kept around the
-            gaze against uniform sampling at the same 60-patch budget&#8288;—shown undistorted, in source space.
+            Using a boundary-preserving Moser-type density flow, the warp <span class="math-var"><span class="math-script">𝒲</span></span>
+            maps a regular patch grid to source coordinates under a Cauchy density profile centered at the gaze, so every
+            patch carries equal sampling mass. Drag across the frame or adjust the warp strength <span class="math-var">α</span>
+            to compare <strong>Ocula</strong> against uniform sampling at a matched patch budget, rendered directly in
+            source-image coordinates.
           </p>
         </div>
 
@@ -448,7 +450,7 @@
               <button class="pill-btn" type="button" data-scene="flute">Flute recital</button>
               <button class="pill-btn" type="button" data-scene="elk">Elk &amp; apple</button>
               <button class="pill-btn" type="button" data-scene="skier">Alpine skier</button>
-              <button class="pill-btn" type="button" data-scene="motorcycle">Dirt-road rider</button>
+              <button class="pill-btn" type="button" data-scene="motorcycle">Motorcycle</button>
             </div>
 
             <div class="playground-sliders">
@@ -480,14 +482,14 @@
             <!-- Left: Source Frame + Curved Moser Layout + ROI Highlight -->
             <div class="pg-source-panel">
               <div class="pg-panel-header">
-                <span class="pg-panel-title">Source frame · foveated layout</span>
+                <span class="pg-panel-title">Source frame · sampling layout</span>
                 <span class="mono-meta pg-meta">Gaze <span id="pg-coord-pill">(0.47, 0.42)</span></span>
               </div>
               <div class="pg-canvas-wrap">
                 <canvas id="pg-source-canvas" width="760" height="456" role="img" aria-label="Interactive source frame with foveated Moser sampling grid"></canvas>
               </div>
               <p class="pg-caption">
-                <strong>Equal-mass cells.</strong> They shrink near the gaze and widen in the periphery&#8288;—finer pixels inside the lens, coarse context everywhere else. On this 5:3 frame, the nominal 64-patch budget is fitted to a 10&nbsp;×&nbsp;6 grid.
+                <strong>Equal sampling mass.</strong> Each patch carries equal mass, giving smaller source footprints near the gaze and wider ones in the periphery (<span class="mono-inline">10&nbsp;×&nbsp;6</span> patches on this <span class="mono-inline">5:3</span> frame).
               </p>
             </div>
 
@@ -496,12 +498,12 @@
               <div class="pg-subcard">
                 <div class="pg-panel-header">
                   <span class="pg-panel-title"><span class="dot-blue"></span> Ocula</span>
-                  <span class="mono-meta">foveated · 60 patches</span>
+                  <span class="mono-meta">foveated · 10 × 6 patches</span>
                 </div>
                 <div class="pg-canvas-wrap pg-small-wrap is-ocula">
                   <canvas id="pg-warped-canvas" width="500" height="300" role="img" aria-label="Un-distorted local ROI pixels retained by Ocula foveated resampling"></canvas>
                   <div class="roi-overlay-badges">
-                    <span class="roi-chip" id="pg-roi-density">×1.95 density</span>
+                    <span class="roi-chip" id="pg-roi-density">1.95× linear density</span>
                   </div>
                 </div>
               </div>
@@ -509,12 +511,12 @@
               <div class="pg-subcard">
                 <div class="pg-panel-header">
                   <span class="pg-panel-title"><span class="dot-gray"></span> Uniform</span>
-                  <span class="mono-meta">same 60-patch budget</span>
+                  <span class="mono-meta">uniform · 10 × 6 patches</span>
                 </div>
                 <div class="pg-canvas-wrap pg-small-wrap">
                   <canvas id="pg-uniform-canvas" width="500" height="300" role="img" aria-label="Un-distorted local ROI pixels retained by Uniform sparse sampling"></canvas>
                   <div class="roi-overlay-badges">
-                    <span class="roi-chip">×1.00 density</span>
+                    <span class="roi-chip">1.00× linear density</span>
                   </div>
                 </div>
               </div>
@@ -531,12 +533,15 @@
       <div class="container">
         <div class="section-header">
           <div class="section-kicker rv"><span class="kicker-num">03</span> Method</div>
-          <h2 class="section-title rv">One closed loop.<br /><span class="title-muted">Question-free.</span></h2>
+          <h2 class="section-title rv">One closed loop.<br /><span class="title-muted">Question-independent by design.</span></h2>
           <p class="section-lead rv">
-            Each sparse encoder pass serves two roles at once: tapping intermediate features from blocks 8 and 14
-            for a <span class="mono-inline">2.72M</span>-parameter recurrent gaze predictor (<span class="mono-inline">0.9 ms</span>),
-            and emitting visual outputs <span class="math-var">Z<sub>t</sub></span> accumulated into a clip representation
-            <span class="math-var"><span class="math-script">𝒱</span><sub>T</sub></span> reused across all questions by the frozen LLM.
+            At each observation step, the warp <span class="math-var"><span class="math-script">𝒲</span></span> resamples an incoming frame pair
+            <span class="math-var">I<sub>t</sub></span> around the current gaze point <span class="math-var">g<sub>t</sub></span> before encoding.
+            A single sparse pass through the visual encoder supplies intermediate features <span class="math-var">F<sub>t</sub></span> for a
+            <span class="mono-inline">2.72M</span>-parameter recurrent predictor (<span class="mono-inline">0.9 ms</span>) to select the next gaze point
+            <span class="math-var">g<sub>t+1</sub></span>, while its visual outputs <span class="math-var">Z<sub>t</sub></span> accumulate into a
+            question-independent video representation <span class="math-var"><span class="math-script">𝒱</span><sub>T</sub></span> reused across queries
+            by the frozen language model.
           </p>
         </div>
 
@@ -545,8 +550,8 @@
             <div class="diagram-steps-nav" id="loop-step-tabs" role="group" aria-label="Pipeline steps">
               <button class="loop-pill active" type="button" data-loop-step="0"><span class="step-num">01</span>Foveated resampling</button>
               <button class="loop-pill" type="button" data-loop-step="1"><span class="step-num">02</span>Sparse encoding</button>
-              <button class="loop-pill" type="button" data-loop-step="2"><span class="step-num">03</span>Next-gaze prediction</button>
-              <button class="loop-pill" type="button" data-loop-step="3"><span class="step-num">04</span>Reuse across questions</button>
+              <button class="loop-pill" type="button" data-loop-step="2"><span class="step-num">03</span>Gaze prediction</button>
+              <button class="loop-pill" type="button" data-loop-step="3"><span class="step-num">04</span>Question-independent reuse</button>
             </div>
           </div>
 
@@ -613,7 +618,7 @@
                 <g class="pipe-node pipe-label" data-node-step="1 2"><text x="584" y="34" class="pipe-cap">Visual encoder</text><text x="584" y="51" class="pipe-sub">Qwen3-VL ViT · LoRA</text></g>
                 <g class="pipe-node pipe-label" data-node-step="1"><text x="738" y="34" class="pipe-cap">Merger</text><text x="738" y="51" class="pipe-sub">4 → 1 token</text></g>
                 <g class="pipe-node pipe-label" data-node-step="1 3"><text x="833" y="34" class="pipe-cap">Representation</text><text x="833" y="52" class="pipe-math"><tspan class="svg-script">𝒱</tspan><tspan class="pipe-sub-i" dy="3">T</tspan></text></g>
-                <g class="pipe-node pipe-label" data-node-step="3"><text x="972" y="34" class="pipe-cap">Frozen LLM</text><text x="972" y="51" class="pipe-sub">reused by every question</text></g>
+                <g class="pipe-node pipe-label" data-node-step="3"><text x="972" y="34" class="pipe-cap">Frozen LLM</text><text x="972" y="51" class="pipe-sub">reused across queries</text></g>
               </g>
 
               <!-- Frame pairs: a deck fed by the stream (front = I_t, dashed = not yet observed) -->
@@ -723,7 +728,7 @@
           </div>
 
           <div class="diagram-caption-bar" id="loop-step-caption">
-            <p><strong>Foveated resampling.</strong> Given gaze <span class="math-var">g<sub>t</sub></span>, the boundary-preserving Moser density flow resamples both frames of pair <span class="math-var">I<sub>t</sub></span> under a fixed 64-patch budget&#8288;—dense near gaze, coarse in the periphery, full-frame coverage preserved.</p>
+            <p><strong>Foveated resampling.</strong> Each observation consists of an ordered frame pair <span class="math-var">I<sub>t</sub> = (I<sub>t,1</sub>, I<sub>t,2</sub>)</span>. Before encoding, the warp <span class="math-var"><span class="math-script">𝒲</span></span> applies a shared 64-patch sampling layout around <span class="math-var">g<sub>t</sub></span>, concentrating samples near the gaze while retaining full-frame coverage.</p>
           </div>
         </div>
 
@@ -731,13 +736,13 @@
         <div class="method-tabs-card rv" data-particle-mode="quiet">
           <div class="method-tab-list" role="tablist" aria-label="Architecture components">
             <button class="method-tab active" type="button" data-method-tab="sampling" role="tab" aria-selected="true" id="mtab-sampling" aria-controls="mpanel-sampling" tabindex="0">
-              <span class="tab-num">01</span>Foveated sampling
+              <span class="tab-num">01</span>Gaze-guided resampling
             </button>
             <button class="method-tab" type="button" data-method-tab="predictor" role="tab" aria-selected="false" id="mtab-predictor" aria-controls="mpanel-predictor" tabindex="-1">
               <span class="tab-num">02</span>Recurrent gaze predictor
             </button>
             <button class="method-tab" type="button" data-method-tab="training" role="tab" aria-selected="false" id="mtab-training" aria-controls="mpanel-training" tabindex="-1">
-              <span class="tab-num">03</span>Ranked teacher training
+              <span class="tab-num">03</span>Supervision &amp; training
             </button>
           </div>
 
@@ -747,9 +752,9 @@
                 <div>
                   <h3>Equal sampling mass, adaptive spatial resolution.</h3>
                   <p>
-                    A continuous sampling density <span class="math-var">ρ<sub>g</sub><span class="math-rm">(</span>p<span class="math-rm">)</span></span> combines a uniform
-                    background with a Cauchy profile at gaze <span class="math-var">g</span>, compensated near frame edges
-                    to preserve unit mean and peak density. A boundary-preserving Moser flow solves for equal-mass patch footprints:
+                    The sampling density <span class="math-var">ρ<sub>g</sub><span class="math-rm">(</span>p<span class="math-rm">)</span></span> combines a uniform
+                    background with a Cauchy profile centered at the gaze <span class="math-var">g</span>, compensated for boundary truncation
+                    to preserve unit mean and peak density. A boundary-preserving Moser-type density flow maps the regular grid to equal-mass source regions <span class="math-var">A<sub>j</sub><span class="math-rm">(</span>g<span class="math-rm">)</span></span>:
                   </p>
                   <div class="math-display" aria-label="Equation 2: Equal sampling mass integral">
                     <div class="math-eq">
@@ -774,10 +779,10 @@
                   </div>
                 </div>
                 <div class="method-spec-list">
-                  <div class="spec-row"><span>Density kernel</span><span class="mono-val">Cauchy (r = 0.10)</span></div>
+                  <div class="spec-row"><span>Density profile</span><span class="mono-val">Cauchy (r = 0.10)</span></div>
                   <div class="spec-row"><span>Flow solver</span><span class="mono-val">2D DCT-II + 32 RK4</span></div>
                   <div class="spec-row"><span>Default warp strength</span><span class="mono-val"><span class="math-var">α</span> = 0.43</span></div>
-                  <div class="spec-row"><span>Spatial indexing</span><span class="mono-val">Fractional source coords</span></div>
+                  <div class="spec-row"><span>Spatial indexing</span><span class="mono-val">Source-image positions</span></div>
                 </div>
               </div>
             </div>
@@ -787,9 +792,10 @@
                 <div>
                   <h3>Transsaccadic memory and anchored box decoding.</h3>
                   <p>
-                    Because foveated patches correspond to varying source footprints, block 8 &amp; 14 features are augmented
-                    with source position, log width/height, and gaze-relative offset. Four time-gated memory slots accumulate
-                    context across saccades; greedy box routing + anchored logit-space decoding supports both small refinements and long jumps:
+                    Because the same output patch index can map to different source locations and extents, features from ViT blocks 8 and 14
+                    are augmented with normalized source position, log width and height, and gaze-relative displacement. Four time-conditioned
+                    memory slots accumulate evidence across observations, while greedy box selection and anchored logit-space decoding support
+                    both local refinement and long saccades:
                   </p>
                   <div class="math-display" aria-label="Equation 3: Anchored box gaze decoding">
                     <div class="math-eq">
@@ -837,9 +843,10 @@
                 <div>
                   <h3>Two-stage adaptation and ranked supervision.</h3>
                   <p>
-                    <strong>Stage 1</strong> adapts Qwen3-VL's visual encoder via LoRA on foveated views while keeping the LLM frozen.
-                    <strong>Stage 2</strong> trains the gaze predictor on reciprocal-rank weighted targets from an offline vision-language
-                    teacher, annealing teacher forcing to <span class="mono-inline">0.0</span> so the predictor learns from its own observations.
+                    <strong>Stage 1</strong> adapts the Qwen3-VL visual encoder with LoRA on warped views via video QA while keeping the
+                    language model frozen. <strong>Stage 2</strong> freezes the adapted encoder and trains the gaze predictor on
+                    reciprocal-rank-weighted targets from an offline vision-language teacher, annealing teacher forcing to
+                    <span class="mono-inline">0</span> so training continues on observations induced by the predictor’s own gaze choices:
                   </p>
                   <div class="math-display" aria-label="Equation 4: Ranked gaze supervision loss">
                     <div class="math-eq">
@@ -895,11 +902,12 @@
       <div class="container">
         <div class="section-header">
           <div class="section-kicker rv"><span class="kicker-num">04</span> Demos</div>
-          <h2 class="section-title rv">Saccades. Local&nbsp;tracking. Revisits.<br /><span class="title-muted">Without ever seeing a question.</span></h2>
+          <h2 class="section-title rv">Saccades. Local&nbsp;adjustments. Revisits.<br /><span class="title-muted">Chosen from its own acquired views.</span></h2>
           <p class="section-lead rv">
-            Driven only by what it has already seen, Ocula alternates between long saccades across interacting actors,
-            local refinements around fine structure, and timely revisits as events unfold&#8288;—preserving answer-relevant
-            detail under a fixed 64-patch budget.
+            Running online with greedy decoding (<span class="math-var">α</span> = <span class="mono-inline">0.43</span>), <strong>Ocula</strong> selects
+            each next gaze point solely from its own acquired views&#8288;—combining longer saccades across scene elements,
+            local adjustments around fine detail, and revisits as appearance changes under a fixed 64-patch budget.
+            Teacher targets are overlaid after inference for reference.
           </p>
         </div>
 
@@ -978,7 +986,7 @@
           </div>
 
           <div class="console-caption-box" id="traj-caption-box">
-            <p><strong id="traj-behavior-tag">Interaction tracking.</strong> <span id="traj-description">Gaze hops smoothly between the guitarist's strumming hands on the right and the friend filming with a smartphone on the left&#8288;—preserving evidence for both subjects.</span></p>
+            <p><strong id="traj-behavior-tag">Interaction tracking.</strong> <span id="traj-description">Gaze shifts between the guitarist’s strumming hands on the right and the person filming on the left, capturing fine detail on both subjects across successive pairs.</span></p>
           </div>
         </div>
       </div>
@@ -991,19 +999,22 @@
       <div class="container">
         <div class="section-header">
           <div class="section-kicker rv"><span class="kicker-num">05</span> Results</div>
-          <h2 class="section-title rv">Stronger accuracy.<br /><span class="title-muted">A fraction of the vision cost.</span></h2>
+          <h2 class="section-title rv">Stronger representations per patch.<br /><span class="title-muted">One quarter of the vision compute.</span></h2>
           <p class="section-lead rv">
-            Evaluated across <strong>8 video QA benchmarks</strong> (<span class="mono-inline">12,993</span> clips,
-            <span class="mono-inline">39,141</span> questions) at the same LLM visual-token budget. Token pruning reaches that
-            budget by encoding all <span class="mono-inline">256</span> patches and then dropping tokens; Ocula encodes only
-            <span class="mono-inline">64</span>.
+            Across <strong>8 video QA benchmarks</strong> (<span class="mono-inline">12,993</span> clips,
+            <span class="mono-inline">39,141</span> questions), a single clip representation acquired at
+            <span class="mono-inline">64</span> patches (<span class="mono-inline">16</span> LLM visual tokens per pair)
+            outperforms <strong>Center</strong> and prior <strong>patch-selection systems</strong> on
+            <strong>8 of 8</strong> benchmarks, <strong>Uniform</strong> sparse sampling on <strong>6 of 8</strong>,
+            and every <strong><span class="mono-inline">256</span>-patch token-pruning baseline</strong> on
+            <strong>4 of 8</strong>&#8288;—using <strong>75.5% fewer visual FLOPs</strong>.
           </p>
         </div>
 
         <div class="chart-card scroll-scale" id="benchmark-chart-card">
           <div class="chart-card-header">
             <div>
-              <h3 class="chart-title">Video QA accuracy at the same token budget</h3>
+              <h3 class="chart-title">Video QA accuracy at a matched token budget</h3>
               <p class="chart-subtitle" id="bench-subtitle">Perception Test · Visual perception · 19,140 questions</p>
             </div>
             <div class="chart-controls-right">
@@ -1017,8 +1028,11 @@
           <div class="benchmark-tabs" id="benchmark-tabs" role="group" aria-label="Select video QA benchmark"></div>
           <div class="svg-chart-wrap" id="benchmark-svg-container"></div>
 
+          <p class="budget-takeaway" id="bench-takeaway">
+            <strong>Near-dense accuracy at 1/4 the patches.</strong> Within 0.52 percentage points of 4× Dense Uniform (69.05%), improving over Uniform by +6.31 pts (+11.99 pts on explanatory questions), Center by +1.73 pts, and every 256-patch pruning baseline.
+          </p>
           <p class="chart-footnote" id="bench-footnote">
-            All methods share a nominal budget of 16 LLM visual tokens per frame pair. Δ is Ocula minus each method, in points. Dashed line: Dense Uniform, 256 patches and 4× tokens.
+            All methods operate at a nominal budget of 16 LLM visual tokens per frame pair (or under Ocula’s per-video token cap). Δ denotes Ocula minus each baseline in percentage points; dashed line marks Dense Uniform (256 patches, 64 tokens).
           </p>
         </div>
 
@@ -1026,21 +1040,21 @@
           <div class="chart-card compact-card rv rv-stagger" style="--stagger:0" id="efficiency-chart-card">
             <div class="chart-card-header">
               <div>
-                <h3 class="chart-title">Visual compute</h3>
-                <p class="chart-subtitle">Per frame pair · RTX 4090 · bf16</p>
+                <h3 class="chart-title">Visual compute &amp; latency</h3>
+                <p class="chart-subtitle">RTX 4090 · bfloat16 · batch size 1</p>
               </div>
-              <span class="stat-note">4.09× fewer FLOPs</span>
+              <span class="stat-note">75.5% fewer FLOPs</span>
             </div>
 
             <div class="svg-chart-wrap" id="efficiency-svg-container"></div>
 
             <div class="efficiency-mini-stats">
               <div class="ems-box">
-                <span class="ems-k">Vision · Ocula</span>
+                <span class="ems-k">Vision · once / clip</span>
                 <span class="ems-v">17.9 ms</span>
               </div>
               <div class="ems-box">
-                <span class="ems-k">Gaze selector</span>
+                <span class="ems-k">Gaze predictor</span>
                 <span class="ems-v">0.9 ms</span>
               </div>
               <div class="ems-box">
@@ -1052,21 +1066,24 @@
                 <span class="ems-v muted">355 ms</span>
               </div>
             </div>
+            <p class="budget-takeaway">
+              <strong>Pre-encoding savings.</strong> Token pruning still pays the full 226.7&nbsp;GFLOPs dense vision pass. Ocula encodes once per clip at 55.5&nbsp;GFLOPs and answers each question 2.5× faster than Dense Uniform.
+            </p>
           </div>
 
           <div class="chart-card compact-card rv rv-stagger" style="--stagger:1" id="budget-chart-card">
             <div class="chart-card-header">
               <div>
-                <h3 class="chart-title">Reallocating the budget, no retraining</h3>
-                <p class="chart-subtitle">Patches per pair × pair interval, varied at test time · Ocula vs. fixed Center</p>
+                <h3 class="chart-title">Online budget allocation, no retraining</h3>
+                <p class="chart-subtitle">Iso-rate trade-off (~1× tokens) &amp; higher-rate scaling · Ocula vs. Center</p>
               </div>
             </div>
 
             <div class="budget-slider-controls">
               <div class="budget-pills" id="budget-setting-pills" role="group" aria-label="Budget setting">
-                <button class="b-pill" type="button" data-bidx="2">32p · 0.3&nbsp;s <span class="b-tok">1.03×</span></button>
-                <button class="b-pill active" type="button" data-bidx="1">64p · 0.6&nbsp;s <span class="b-tok">1.00×</span></button>
                 <button class="b-pill" type="button" data-bidx="0">128p · 1.2&nbsp;s <span class="b-tok">1.09×</span></button>
+                <button class="b-pill active" type="button" data-bidx="1">64p · 0.6&nbsp;s <span class="b-tok">1.00×</span></button>
+                <button class="b-pill" type="button" data-bidx="2">32p · 0.3&nbsp;s <span class="b-tok">1.03×</span></button>
                 <button class="b-pill" type="button" data-bidx="3">64p · 0.3&nbsp;s <span class="b-tok">1.99×</span></button>
                 <button class="b-pill" type="button" data-bidx="4">128p · 0.3&nbsp;s <span class="b-tok">4.26×</span></button>
               </div>
@@ -1074,7 +1091,7 @@
 
             <div class="svg-chart-wrap" id="budget-svg-container"></div>
             <p class="budget-takeaway" id="budget-takeaway">
-              <strong>Default operating point.</strong> Ocula beats fixed Center on all 8 benchmarks with the same encoder, warp strength, and schedule.
+              <strong>Default operating point (1.00× tokens).</strong> With the visual encoder, warp, budget, and frame schedule fixed, Ocula outperforms Center across all 8 benchmarks (+0.74 to +2.95 pts).
             </p>
           </div>
         </div>
@@ -1140,9 +1157,9 @@
   </footer>
 
   <!-- Modular Vanilla JS (Zero External Dependencies) -->
-  <script src="assets/js/data.js?v=20261203b"></script>
-  <script src="assets/js/moser.js?v=20261203b"></script>
-  <script src="assets/js/particles.js?v=20261203b"></script>
-  <script src="assets/js/main.js?v=20261203b"></script>
+  <script src="assets/js/data.js?v=20261203c"></script>
+  <script src="assets/js/moser.js?v=20261203c"></script>
+  <script src="assets/js/particles.js?v=20261203c"></script>
+  <script src="assets/js/main.js?v=20261203c"></script>
 </body>
 </html>

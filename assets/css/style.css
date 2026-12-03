@@ -2610,6 +2610,10 @@ input[type="range"]::-moz-range-thumb {
   text-wrap: pretty;
 }
 
+#bench-takeaway + .chart-footnote {
+  margin-top: 8px;
+}
+
 .frontier-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);

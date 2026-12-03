@@ -71,7 +71,7 @@ window.OCULA_DATA = {
       saccadePoints: [[0.50, 0.50], [0.31, 0.61], [0.30, 0.36], [0.35, 0.74], [0.22, 0.65]]
     },
     motorcycle: {
-      name: "Dirt Road Rider",
+      name: "Motorcycle",
       img: "assets/img/scenes/motorcycle.jpg",
       defaultGaze: [0.19, 0.66],
       saccadePoints: [[0.50, 0.50], [0.19, 0.66], [0.19, 0.60], [0.36, 0.56], [0.19, 0.71]]
@@ -83,22 +83,22 @@ window.OCULA_DATA = {
     {
       badge: "Step 01",
       title: "Foveated Resampling",
-      html: "<strong>Foveated resampling.</strong> Frame pairs arrive as a stream. Each pair passes through the warp <span class=\"math-var\"><span class=\"math-script\">𝒲</span></span>, which redistributes its 64 patches around the gaze <span class=\"math-var\">g<sub>t</sub></span> chosen one step earlier: dense near the gaze, coarse but complete elsewhere."
+      html: "<strong>Foveated resampling.</strong> Each observation consists of an ordered frame pair <span class=\"math-var\">I<sub>t</sub> = (I<sub>t,1</sub>, I<sub>t,2</sub>)</span>. Before encoding, the warp <span class=\"math-var\"><span class=\"math-script\">𝒲</span></span> applies a shared 64-patch sampling layout around <span class=\"math-var\">g<sub>t</sub></span>, concentrating samples near the gaze while retaining full-frame coverage."
     },
     {
       badge: "Step 02",
-      title: "Single Sparse Encoder Pass",
-      html: "<strong>One sparse encoder pass.</strong> The LoRA-adapted Qwen3-VL ViT encodes only those 64 patches (<span class=\"mono-inline\">55.5 GFLOPs</span>). The 2×2 merger emits 16 tokens <span class=\"math-var\">Z<sub>t</sub></span>, appended to the clip representation <span class=\"math-var\"><span class=\"math-script\">𝒱</span><sub>T</sub></span>."
+      title: "Sparse Encoding",
+      html: "<strong>Sparse encoding.</strong> The LoRA-adapted visual encoder processes the warped pair <span class=\"math-var\">I&#x0303;<sub>t</sub></span> in a single pass (<span class=\"mono-inline\">55.5 GFLOPs</span>), embedding both frames jointly into 64 patch tokens before the <span class=\"mono-inline\">2×2</span> spatial merger yields 16 visual tokens <span class=\"math-var\">Z<sub>t</sub></span> for <span class=\"math-var\"><span class=\"math-script\">𝒱</span><sub>T</sub></span>."
     },
     {
       badge: "Step 03",
-      title: "Recurrent Gaze Prediction",
-      html: "<strong>Recurrent gaze prediction.</strong> Block 8 &amp; 14 features update 4 time-gated memory slots and a gaze-history map. From what it has seen so far, the <span class=\"mono-inline\">2.72M</span>-parameter predictor (<span class=\"mono-inline\">0.9 ms</span>) sends <span class=\"math-var\">g<sub>t+1</sub></span> back to the warp."
+      title: "Gaze Prediction",
+      html: "<strong>Gaze prediction.</strong> Intermediate features <span class=\"math-var\">F<sub>t</sub></span> from ViT blocks 8 and 14 update four memory slots (via a time-conditioned gate) and a decaying gaze-history map, allowing the recurrent predictor (<span class=\"mono-inline\">2.72M</span> params, <span class=\"mono-inline\">0.9 ms</span>) to select the next gaze point <span class=\"math-var\">g<sub>t+1</sub></span>."
     },
     {
       badge: "Step 04",
       title: "Question-Independent Reuse",
-      html: "<strong>Question-independent reuse.</strong> Acquisition never sees a question. Once the clip is encoded, the frozen LLM answers every question from the same <span class=\"math-var\"><span class=\"math-script\">𝒱</span><sub>T</sub></span>: visual tokens, source positions and timestamps."
+      html: "<strong>Question-independent reuse.</strong> Acquisition is independent of downstream questions. Across <span class=\"math-var\">T</span> observations, <span class=\"math-var\"><span class=\"math-script\">𝒱</span><sub>T</sub></span> retains the visual outputs <span class=\"math-var\">{Z<sub>t</sub>}</span>, their source-image positions, and their timestamps, and the frozen LLM reuses this same representation for every query."
     }
   ],
 
@@ -110,7 +110,7 @@ window.OCULA_DATA = {
       title: "Table Tennis Rally",
       tag: "Long saccade & revisit",
       video: null,
-      description: "Ocula alternates between the near player and far player across successive 0.6 s pairs—bringing each strike into fine view while retaining full court context for trajectory tracking.",
+      description: "Gaze moves from the near player to the far player and back across 0.6 s pairs, bringing each player into fine view at different moments while retaining full-court coverage.",
       frames: [
         { t: "t",      img: "assets/img/seq/table_tennis_0.jpg", gaze: [0.58, 0.57], prev: [0.43, 0.14], teacher: [0.58, 0.56], note: "Fixates on near player receiving serve" },
         { t: "t+0.6s", img: "assets/img/seq/table_tennis_1.jpg", gaze: [0.56, 0.67], prev: [0.42, 0.16], teacher: [0.56, 0.67], note: "Local refinement onto paddle contact" },
@@ -122,8 +122,8 @@ window.OCULA_DATA = {
     butterfly: {
       benchmark: "MotionBench",
       title: "Butterfly & Flower",
-      tag: "Fine local adjustment",
-      description: "Shorter vertical shifts hold high sampling density around the butterfly's patterned wings and the flower center, capturing subtle wing-flap motion without losing the surrounding bloom.",
+      tag: "Local adjustment",
+      description: "Shorter shifts keep fine sampling around the butterfly’s wings and the flower center, resolving subtle motion without losing surrounding context.",
       frames: [
         { t: "t",      img: "assets/img/seq/butterfly_0.jpg", gaze: [0.46, 0.57], prev: [0.52, 0.18], teacher: [0.48, 0.55], note: "Samples proboscis & stamen contact" },
         { t: "t+0.6s", img: "assets/img/seq/butterfly_1.jpg", gaze: [0.57, 0.22], prev: [0.48, 0.56], teacher: [0.58, 0.20], note: "Saccade upward to inspect upper wing markings" },
@@ -136,20 +136,20 @@ window.OCULA_DATA = {
       benchmark: "HRVideoBench",
       title: "Meerkat Watch",
       tag: "Multi-subject scanning",
-      description: "In a multi-agent wildlife scene, Ocula scans across individual meerkats—jumping between the foreground sentry and the distant lookout while retaining the full group.",
+      description: "Gaze alternates between the solitary lookout on the right and the foreground pair, revisiting each sentry as postures change while keeping the group in view.",
       frames: [
         { t: "t",      img: "assets/img/seq/meerkats_0.jpg", gaze: [0.76, 0.42], prev: [0.26, 0.22], teacher: [0.77, 0.42], note: "Saccades right to inspect solitary lookout" },
         { t: "t+0.6s", img: "assets/img/seq/meerkats_1.jpg", gaze: [0.38, 0.22], prev: [0.79, 0.46], teacher: [0.40, 0.21], note: "Sweeps back to foreground pair's head turn" },
         { t: "t+1.2s", img: "assets/img/seq/meerkats_2.jpg", gaze: [0.78, 0.41], prev: [0.38, 0.21], teacher: [0.54, 0.67], note: "Revisits right sentry posture" },
         { t: "t+1.8s", img: "assets/img/seq/meerkats_3.jpg", gaze: [0.40, 0.23], prev: [0.80, 0.41], teacher: [0.56, 0.65], note: "Checks foreground sentry head orientation" },
-        { t: "t+2.4s", img: "assets/img/seq/meerkats_4.jpg", gaze: [0.40, 0.21], prev: [0.55, 0.66], teacher: [0.57, 0.68], note: "Holds crisp detail on primary watcher" }
+        { t: "t+2.4s", img: "assets/img/seq/meerkats_4.jpg", gaze: [0.40, 0.21], prev: [0.55, 0.66], teacher: [0.57, 0.68], note: "Maintains fine sampling on primary watcher" }
       ]
     },
     picnic: {
       benchmark: "MotionBench",
       title: "Picnic & Guitar",
       tag: "Interaction tracking",
-      description: "Gaze hops smoothly between the guitarist's strumming hands on the right and the friend filming with a smartphone on the left, preserving evidence for both subjects.",
+      description: "Gaze shifts between the guitarist’s strumming hands on the right and the person filming on the left, capturing fine detail on both subjects across successive pairs.",
       frames: [
         { t: "t",      img: "assets/img/seq/picnic_0.jpg", gaze: [0.71, 0.65], prev: [0.14, 0.34], teacher: [0.71, 0.64], note: "Resolves hand position on guitar fretboard" },
         { t: "t+0.6s", img: "assets/img/seq/picnic_1.jpg", gaze: [0.70, 0.67], prev: [0.16, 0.36], teacher: [0.71, 0.67], note: "Tracks chord progression closely" },
@@ -162,7 +162,7 @@ window.OCULA_DATA = {
       benchmark: "TOMATO",
       title: "Savannah Zebras",
       tag: "Wide-scene coverage",
-      description: "Across a crowded savannah panorama, Ocula distributes high-resolution glimpses across moving subgroups in the herd—matching teacher priority regions over time.",
+      description: "Across a wide savannah scene, gaze distributes fine sampling across moving subgroups of the herd while retaining full-frame context.",
       frames: [
         { t: "t",      img: "assets/img/seq/zebras_0.jpg", gaze: [0.81, 0.46], prev: [0.28, 0.53], teacher: [0.82, 0.45], note: "Inspects grazing zebras on right flank" },
         { t: "t+0.6s", img: "assets/img/seq/zebras_1.jpg", gaze: [0.28, 0.66], prev: [0.75, 0.50], teacher: [0.27, 0.66], note: "Long saccade to foreground zebra & foal" },
@@ -229,23 +229,71 @@ window.OCULA_DATA = {
     }
   },
 
-  // Section 06 Benchmarks (tables/main_results.tex, placement.tex, app_qwen4b.tex)
+  // Section 05 Benchmarks (tables/main_results.tex, placement.tex, app_qwen4b.tex; sections/experiments.tex)
   benchmarks: [
-    { id: "perception",  name: "Perception Test", cat: "Visual perception",          questions: "19,140 questions", dense: 69.05 },
-    { id: "tomato",      name: "TOMATO",          cat: "Motion & temporal reasoning", questions: "1,484 questions",  dense: 33.56 },
-    { id: "motionbench", name: "MotionBench",     cat: "Motion & temporal reasoning", questions: "4,017 questions",  dense: 57.75 },
-    { id: "nextqa",      name: "NExT-QA",         cat: "General video QA",            questions: "8,564 questions",  dense: 81.78 },
-    { id: "tempcompass", name: "TempCompass",     cat: "Motion & temporal reasoning", questions: "1,580 questions",  dense: 72.59 },
-    { id: "mmeocr",      name: "MME-VideoOCR",    cat: "Visual perception",          questions: "1,456 questions",  dense: 56.32 },
-    { id: "hrvideo",     name: "HRVideoBench",    cat: "Visual perception",          questions: "200 questions",    dense: 51.50 },
-    { id: "videomme",    name: "Video-MME",       cat: "General video QA",            questions: "2,700 questions",  dense: 68.26 }
+    {
+      id: "perception", name: "Perception Test", cat: "Visual perception", questions: "19,140 questions", dense: 69.05,
+      lead: "Near-dense accuracy at 1/4 the patches.",
+      takeaway: "Within 0.52 percentage points of 4× Dense Uniform (69.05%), improving over Uniform by +6.31 pts (+11.99 pts on explanatory questions), Center by +1.73 pts, and every 256-patch pruning baseline.",
+      lead4B: "Consistent gains on Qwen3-VL-4B.",
+      takeaway4B: "On a separately trained 4B backbone (64 patches, 16 tokens), Ocula improves over Uniform by +7.17 pts, Center by +1.75 pts, and Random by +1.06 pts."
+    },
+    {
+      id: "tomato", name: "TOMATO", cat: "Motion & temporal reasoning", questions: "1,484 questions", dense: 33.56,
+      lead: "Exceeds 4× Dense Uniform at 1/4 the budget.",
+      takeaway: "At 34.57%, 64-patch Ocula surpasses both the strongest 256-patch pruning baseline (+3.37 pts) and 256-patch Dense Uniform (33.56%) using one quarter of the patches and visual tokens.",
+      lead4B: "Motion reasoning on Qwen3-VL-4B.",
+      takeaway4B: "Outperforms Uniform by +4.92 pts, Center by +1.55 pts, and Random by +1.68 pts at the same 64-patch budget."
+    },
+    {
+      id: "motionbench", name: "MotionBench", cat: "Motion & temporal reasoning", questions: "4,017 questions", dense: 57.75,
+      lead: "Highest 1×-token accuracy.",
+      takeaway: "Outperforms all 256-patch token-pruning baselines (+1.32 pts over strongest), Uniform (+3.44 pts), Center (+0.82 pts), and prior patch-selection systems at 4.09× lower visual FLOPs.",
+      lead4B: "Fine-grained motion on Qwen3-VL-4B.",
+      takeaway4B: "Improves over Uniform by +4.56 pts while outperforming both Center and Random under identical warp and budget."
+    },
+    {
+      id: "nextqa", name: "NExT-QA", cat: "General video QA", questions: "8,564 questions", dense: 81.78,
+      lead: "Best 1×-token causal & temporal QA.",
+      takeaway: "Reaches 80.09%—outperforming all 256-patch pruning methods, OneVision (+0.83 pts), Uniform (+3.16 pts), and Center (+0.93 pts), with gains across why, how, and before/after questions.",
+      lead4B: "Causal & temporal QA on Qwen3-VL-4B.",
+      takeaway4B: "Reaches 78.81%, improving over Uniform by +3.27 pts, Center by +0.70 pts, and Random by +0.95 pts."
+    },
+    {
+      id: "tempcompass", name: "TempCompass", cat: "Motion & temporal reasoning", questions: "1,580 questions", dense: 72.59,
+      lead: "Controlled gains over Center and Uniform.",
+      takeaway: "Improves over Center (+0.76 pts), Uniform (+0.51 pts), OneVision (+0.95 pts), AutoGaze (+11.84 pts), and V-CAST / DivPrune / EVS at 4.09× lower visual FLOPs.",
+      lead4B: "Tied-first on Qwen3-VL-4B placement.",
+      takeaway4B: "Matches Center (67.34%) and outperforms Random (+0.50 pts) under identical encoder, warp, and budget."
+    },
+    {
+      id: "mmeocr", name: "MME-VideoOCR", cat: "Visual perception", questions: "1,456 questions", dense: 56.32,
+      lead: "Strong 64-patch text grounding.",
+      takeaway: "At 64 patches, learned gaze improves over Uniform (+3.85 pts), Center (+2.95 pts; +9.50 pts on text grounding), and OneVision (+4.81 pts); higher-scoring baselines encode all 256 patches first.",
+      lead4B: "Best 64-patch OCR on Qwen3-VL-4B.",
+      takeaway4B: "Ranks first among all 4B methods, improving over both Uniform and Center (+0.69 pts) and Random (+0.82 pts)."
+    },
+    {
+      id: "hrvideo", name: "HRVideoBench", cat: "Visual perception", questions: "200 questions", dense: 51.50,
+      lead: "Learned gaze lifts high-res perception.",
+      takeaway: "Outperforms Center (+1.50 pts), Random (+2.50 pts), OneVision (+2.50 pts), and AutoGaze (+1.00 pts) at 64 patches, matching 256-patch Medoid Selection at 1/4 the vision FLOPs.",
+      lead4B: "Best 64-patch accuracy on Qwen3-VL-4B.",
+      takeaway4B: "Ranks first at 48.00%, outperforming Center (+0.50 pts), Uniform (+1.00 pts), and Random (+1.50 pts)."
+    },
+    {
+      id: "videomme", name: "Video-MME", cat: "General video QA", questions: "2,700 questions", dense: 68.26,
+      lead: "Wins across placement & patch-selection systems.",
+      takeaway: "Outperforms Center (+0.93 pts), Random (+0.33 pts), OneVision (+3.33 pts), and AutoGaze (+8.44 pts) under the shared token cap; methods ahead first encode all 256 patches (226.7 vs. 55.5 GFLOPs).",
+      lead4B: "Ranks first on Qwen3-VL-4B.",
+      takeaway4B: "Scores 60.59%, edging out Uniform (+0.11 pts), Random (+0.40 pts), and Center (+0.44 pts) at 64 patches."
+    }
   ],
 
-  // Comparison families, in display order (tables/main_results.tex, placement.tex; sections/experiments.tex)
+  // Comparison families ordered from matched-compute controls to 4x-compute post-encoding pruning
   benchGroups: [
-    { id: "pruning",   name: "Token pruning",        note: "Encode all 256 patches, then drop tokens to the same budget",          noteShort: "Encode all 256 patches, then drop tokens" },
-    { id: "placement", name: "Same 64-patch budget", note: "Uniform grid, or Ocula’s encoder with a fixed or random gaze",         noteShort: "Uniform, or Ocula’s encoder with fixed or random gaze" },
-    { id: "patch",     name: "Patch selection",      note: "Complete systems on their own backbones, held to the same token cap", noteShort: "Own backbones, same token cap" }
+    { id: "placement", name: "Matched 64-patch budget · 1× visual FLOPs",  note: "Center & Random share Ocula’s adapted encoder and warp; Uniform uses pretrained weights", noteShort: "Center & Random (same encoder/warp) + Uniform" },
+    { id: "patch",     name: "Patch-selection systems · 1× token cap",     note: "Complete pre-encoding systems on their own backbones under Ocula’s per-video token cap",  noteShort: "Own backbones under shared per-video token cap" },
+    { id: "pruning",   name: "Post-encoding token pruning · 4.09× FLOPs",  note: "Encode all 256 patches (226.7 GFLOPs) first, then prune to 16 LLM visual tokens",         noteShort: "Encode all 256 patches first, then drop tokens" }
   ],
 
   // `d` is Ocula minus that method in points, copied from the paper's tables (computed there
@@ -385,40 +433,40 @@ window.OCULA_DATA = {
     { name: "Ocula (Ours)",   patches: 64,  gflops: 55.5,  visionMs: 17.9, answerMs: 141, type: "ours" }
   ],
 
-  // Budget allocation sweep (tables/app_budget.tex)
+  // Budget allocation sweep (tables/app_budget.tex; sections/experiments.tex §4.3)
   budgetSettings: [
     {
       label: "128 patches · 1.2s interval (1.09× tokens)",
-      lead: "Fewer frames, more detail.",
-      takeaway: "At a ~1× token rate, 128 patches every 1.2 s improve on 64 patches every 0.6 s and 32 every 0.3 s across all 8 benchmarks⁠—spatial detail matters even on motion tasks.",
+      lead: "Detail over frame rate (1.09× tokens).",
+      takeaway: "At a matched ~1× nominal token rate, allocating 128 patches every 1.2 s improves over 64p · 0.6 s and 32p · 0.3 s across all 8 benchmarks—even on motion and temporal reasoning tasks.",
       ocula:  [51.00, 51.03, 68.89, 34.70, 57.43, 70.51, 81.66, 63.85],
       center: [51.00, 50.48, 68.37, 35.04, 56.73, 70.32, 81.45, 62.41]
     },
     {
       label: "64 patches · 0.6s interval (1.00× default)",
-      lead: "Default operating point.",
-      takeaway: "Ocula beats fixed Center on all 8 benchmarks with the same encoder, warp strength, and schedule.",
+      lead: "Default operating point (1.00× tokens).",
+      takeaway: "With the visual encoder, warp, budget, and frame schedule fixed, Ocula outperforms Center across all 8 benchmarks (+0.74 to +2.95 pts).",
       ocula:  [50.50, 49.31, 68.53, 34.57, 56.46, 70.25, 80.09, 62.30],
       center: [49.00, 46.36, 66.79, 33.83, 55.64, 69.49, 79.16, 61.37]
     },
     {
       label: "32 patches · 0.3s interval (1.03× tokens)",
-      lead: "Extreme sparsity.",
-      takeaway: "With 32 patches per pair at twice the frame rate, learned gaze beats fixed Center on every benchmark (+0.45 to +2.00 pts), though the coarser detail trails 128 patches every 1.2 s.",
+      lead: "High-frequency sparse (1.03× tokens).",
+      takeaway: "At 32 patches per pair and twice the sampling rate, learned gaze still outperforms Center on all 8 benchmarks (+0.45 to +2.00 pts), though coarser views trail 128p · 1.2 s.",
       ocula:  [47.50, 45.12, 64.83, 32.28, 54.89, 68.16, 76.90, 59.70],
       center: [45.50, 43.89, 63.64, 30.53, 54.44, 67.41, 75.58, 58.74]
     },
     {
       label: "64 patches · 0.3s interval (1.99× tokens)",
-      lead: "Twice the frame rate, no retraining.",
-      takeaway: "Halving the pair interval lifts six of eight benchmarks over the default (NExT-QA 81.00%, Video-MME 64.04%), and Ocula still beats fixed Center on 7 of 8.",
+      lead: "2× observation rate, no retraining.",
+      takeaway: "Halving the pair interval online without retraining improves 6 of 8 benchmarks over the default setting (NExT-QA 81.00%, Video-MME 64.04%) while outperforming Center on 7 of 8.",
       ocula:  [49.00, 49.86, 68.91, 33.96, 56.51, 71.14, 81.00, 64.04],
       center: [50.50, 47.87, 67.85, 32.21, 56.29, 71.08, 79.97, 62.74]
     },
     {
       label: "128 patches · 0.3s interval (4.26× tokens)",
-      lead: "More detail, more frames.",
-      takeaway: "Scaling both online lifts Ocula to 71.75% on Perception Test and 83.28% on NExT-QA, surpassing even Dense Uniform (69.05% / 81.78%).",
+      lead: "Surpasses 256p Dense online.",
+      takeaway: "Scaling both spatial detail and observation frequency without retraining reaches 71.75% on Perception Test and 83.28% on NExT-QA, exceeding 256-patch Dense Uniform (69.05% / 81.78%).",
       ocula:  [51.00, 56.04, 71.75, 34.97, 58.35, 72.28, 83.28, 67.74],
       center: [49.00, 53.71, 70.68, 34.77, 57.53, 72.59, 82.71, 67.11]
     }
