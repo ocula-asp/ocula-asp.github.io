@@ -105,6 +105,20 @@ window.OCULA_DATA = {
 
   // Section 04 Autonomous Gaze Demos (5 real benchmark sequences; set `video: "assets/video/xxx.mp4"` on any clip to swap in exported MP4 seamlessly)
   trajectories: {
+    horse: {
+      benchmark: "Paper Fig. 2",
+      title: "Show-Jumping Horse",
+      tag: "Sequential tracking",
+      video: null,
+      description: "Tracks the horse and rider across takeoff, apex, landing, and stride toward the next fence while maintaining full-arena context.",
+      frames: [
+        { t: "t",      img: "assets/img/seq/horse_seq_0.jpg", gaze: [0.36, 0.41], prev: [0.50, 0.50], teacher: [0.36, 0.41], note: "Fixates on horse & rider approaching fence" },
+        { t: "t+0.6s", img: "assets/img/seq/horse_seq_1.jpg", gaze: [0.44, 0.25], prev: [0.36, 0.41], teacher: [0.44, 0.25], note: "Saccades upward to apex of leap" },
+        { t: "t+1.2s", img: "assets/img/seq/horse_seq_2.jpg", gaze: [0.44, 0.43], prev: [0.44, 0.25], teacher: [0.44, 0.43], note: "Follows landing & recovery stride" },
+        { t: "t+1.8s", img: "assets/img/seq/horse_seq_3.jpg", gaze: [0.46, 0.42], prev: [0.44, 0.43], teacher: [0.46, 0.42], note: "Tracks gallop across arena" },
+        { t: "t+2.4s", img: "assets/img/seq/horse_seq_4.jpg", gaze: [0.51, 0.45], prev: [0.46, 0.42], teacher: [0.51, 0.45], note: "Advances toward next jump obstacle" }
+      ]
+    },
     table_tennis: {
       benchmark: "Video-MME",
       title: "Table Tennis Rally",

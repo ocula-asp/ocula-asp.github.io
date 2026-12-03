@@ -1320,7 +1320,7 @@
       // ---- One clip = a stream of frame pairs (real Demos clips + their gaze trajectories).
       // The first two pairs are narrated act by act (01 → 02 → 03, twice, so the loop visibly closes);
       // in act 04 the rest of the clip streams through, then the frozen LLM answers from 𝒱_T.
-      const CLIPS = ["butterfly", "table_tennis"];
+      const CLIPS = ["horse", "butterfly", "table_tennis"];
       const ACT = 3.5;                     // seconds per narrated act
       const BURST = 0.8;                   // seconds per remaining pair in act 04
       const REUSE = 7.8;
@@ -2413,7 +2413,7 @@
       muteBtn.setAttribute("aria-label", video.muted ? "Turn sound on" : "Mute");
     };
     const paintRing = () => {
-      const d = video.duration || 68;
+      const d = video.duration || 78;
       const p = Math.min(1, (video.currentTime || 0) / d);
       ring.style.strokeDashoffset = (RING_C * (1 - p)).toFixed(2);
     };
@@ -2560,7 +2560,7 @@
     shell.addEventListener("keydown", (e) => {
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
         e.preventDefault();
-        const d = video.duration || 64;
+        const d = video.duration || 78;
         video.currentTime = Math.max(0, Math.min(d, video.currentTime + (e.key === "ArrowRight" ? 5 : -5)));
         wake();
       }
