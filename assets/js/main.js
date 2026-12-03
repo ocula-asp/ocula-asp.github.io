@@ -74,13 +74,17 @@
   const SERIF = '"STIX Two Text", "Times New Roman", Georgia, serif';
 
   // Frosted caption pill drawn inside a canvas (sizes in CSS px × u)
-  function drawSmallOverlayBadge(c, text, x, y, u) {
+  function drawSmallOverlayBadge(c, text, x, y, u, shortText) {
     u = u || 1;
     c.save();
     c.font = `500 ${12 * u}px ${SANS}`;
-    // keep the pill inside the canvas on narrow screens: end long notes with an ellipsis
+    // keep the pill inside the canvas on narrow screens: fall back to the short form, then end with an ellipsis
     const maxW = c.canvas.width - x * 2 - 20 * u;
     let tw = c.measureText(text).width;
+    if (tw > maxW && shortText) {
+      text = shortText;
+      tw = c.measureText(text).width;
+    }
     if (tw > maxW) {
       while (text.length > 1 && c.measureText(`${text}…`).width > maxW) text = text.slice(0, -1);
       text = `${text.trimEnd()}…`;
@@ -1764,9 +1768,11 @@
     const descEl = document.getElementById("traj-description");
     const captionBox = document.getElementById("traj-caption-box");
 
-    // ≈64 patches on 4:3 frames (9 × 7 = 63) with 16-px patches → 144 × 112 encoder buffer
-    const COLS = 9, ROWS = 7, ENC_W = 144, ENC_H = 112;
-    let seqKey = "table_tennis";
+    // The paper's 16,384-pixel sensor on 4:3 frames: a 148 × 111 encoder buffer (≈64 patches)
+    const COLS = 9, ROWS = 7, ENC_W = 148, ENC_H = 111;
+    // Crops stay tight on the gaze, where Ocula's density peaks (a square 30% of the frame height)
+    const CROP_H = 0.3, CROP_W = CROP_H * 0.75;
+    let seqKey = "picnic";
     let hasVideo = false;
     let isDragging = false;
     let playhead = 0;
@@ -1935,7 +1941,7 @@
       const h = srcCanvas.height;
       const u = srcUnit;
       const grid = MOSER.solveMoserGrid(gx, gy, 0.43, w / h, COLS, ROWS);
-      const roiBox = MOSER.makeRoiBox(gx, gy, 0.3, 0.4);
+      const roiBox = MOSER.makeRoiBox(gx, gy, CROP_W, CROP_H);
 
       MOSER.drawSourceOverlay(srcCtx, frameImgs[idx], w, h, grid, gx, gy, {
         showGrid: true,
@@ -1946,7 +1952,8 @@
         foveaFill: 0.36
       });
       const tLabel = fr.t.replace(/^t\+([\d.]+)s$/, "t + $1 s");
-      drawSmallOverlayBadge(srcCtx, `${tLabel} · ${fr.note}`, 12 * u, h - 36 * u, u);
+      // the timeline below already marks the step, so narrow screens drop the time label first
+      drawSmallOverlayBadge(srcCtx, `${tLabel} · ${fr.note}`, 12 * u, h - 36 * u, u, fr.note);
 
       drawRoiCompare(grid, roiBox, idx, grid.peakLinear);
     }
@@ -2002,7 +2009,7 @@
     }
 
     attachSegThumb(document.getElementById("traj-pills"), ".console-pill");
-    whenNear(document.getElementById("trajectories"), () => loadSequence("table_tennis"));
+    whenNear(document.getElementById("trajectories"), () => loadSequence("picnic"));
     requestAnimationFrame(loopTraj);
   })();
 

@@ -77,7 +77,7 @@
        (SF on Apple devices), so the page renders immediately and swaps in when ready. -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap" media="print" onload="this.media='all'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap" /></noscript>
-  <link rel="stylesheet" href="assets/css/style.css?v=20261202d" />
+  <link rel="stylesheet" href="assets/css/style.css?v=20261203b" />
   <!-- Figure 1 waits for all of these; let the preload scanner fetch them before main.js runs -->
   <link rel="preload" as="image" href="assets/img/teaser/ocula_pano.jpg" fetchpriority="high" />
   <link rel="preload" as="image" href="assets/img/teaser/human_fovea.jpg" fetchpriority="high" />
@@ -226,23 +226,29 @@
             <span>Video</span>
           </a>
           <span class="res-sep" aria-hidden="true"></span>
-          <!-- Not released yet: at release, turn these two into <a class="res-link" href="…"> and drop the tag -->
-          <span class="res-link is-soon" title="Code release coming soon">
+          <a href="https://github.com/hku-sail/Ocula" class="res-link" target="_blank" rel="noopener noreferrer" title="GitHub: hku-sail/Ocula">
             <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
               <path fill-rule="evenodd" clip-rule="evenodd" d="M8 1.5a6.5 6.5 0 0 0-2.05 12.67c.32.06.44-.14.44-.31v-1.1c-1.81.39-2.19-.87-2.19-.87-.3-.75-.72-.95-.72-.95-.59-.4.04-.4.04-.4.65.05 1 .67 1 .67.58.99 1.52.7 1.89.54.06-.42.23-.7.41-.87-1.44-.16-2.96-.72-2.96-3.22 0-.71.25-1.29.67-1.75-.07-.16-.29-.82.06-1.72 0 0 .55-.18 1.79.67a6.2 6.2 0 0 1 3.26 0c1.24-.85 1.79-.67 1.79-.67.35.9.13 1.56.06 1.72.42.46.67 1.04.67 1.75 0 2.51-1.52 3.06-2.97 3.22.23.2.44.6.44 1.21v1.79c0 .17.12.37.44.31A6.5 6.5 0 0 0 8 1.5Z"/>
             </svg>
             <span>Code</span>
-            <span class="soon-tag">Soon</span>
-          </span>
+          </a>
           <span class="res-sep" aria-hidden="true"></span>
-          <span class="res-link is-soon" title="Model checkpoints coming soon">
+          <a href="https://huggingface.co/Ocula-ASP" class="res-link" target="_blank" rel="noopener noreferrer" title="Hugging Face Hub: Ocula-ASP (8B &amp; 4B Checkpoints)">
             <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M8 1.8 13.4 4.9v6.2L8 14.2 2.6 11.1V4.9L8 1.8Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
               <path d="M2.8 5.1 8 8.1l5.2-3M8 8.1v6" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
             </svg>
             <span>Checkpoints</span>
-            <span class="soon-tag">Soon</span>
-          </span>
+          </a>
+          <span class="res-sep" aria-hidden="true"></span>
+          <a href="https://huggingface.co/datasets/Ocula-ASP/Ocula-Train" class="res-link" target="_blank" rel="noopener noreferrer" title="Hugging Face Dataset: Ocula-ASP/Ocula-Train">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <ellipse cx="8" cy="3.8" rx="4.9" ry="1.9" stroke="currentColor" stroke-width="1.35"/>
+              <path d="M3.1 3.8v4.2c0 1.05 2.19 1.9 4.9 1.9s4.9-.85 4.9-1.9V3.8" stroke="currentColor" stroke-width="1.35"/>
+              <path d="M3.1 8v4.2c0 1.05 2.19 1.9 4.9 1.9s4.9-.85 4.9-1.9V8" stroke="currentColor" stroke-width="1.35"/>
+            </svg>
+            <span>Dataset</span>
+          </a>
           <span class="res-sep" aria-hidden="true"></span>
           <a href="#playground" class="res-link">
             <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -338,8 +344,8 @@
       <div class="film-stage" id="film-stage">
         <div class="film-shell" id="film-shell" data-state="idle">
           <video class="film-video" id="film-video" muted playsinline preload="metadata" aria-label="Ocula overview film">
-            <source src="assets/video/ocula-film-720.mp4" type="video/mp4" media="(max-width: 760px)" />
-            <source src="assets/video/ocula-film.mp4" type="video/mp4" />
+            <source src="assets/video/ocula-film-720.mp4?v=20261203b" type="video/mp4" media="(max-width: 760px)" />
+            <source src="assets/video/ocula-film.mp4?v=20261203b" type="video/mp4" />
           </video>
           <img class="film-poster" src="assets/video/ocula-film-poster.jpg" width="1920" height="1080" alt="" aria-hidden="true" loading="lazy" decoding="async" />
           <div class="film-ctrl" id="film-ctrl">
@@ -899,20 +905,20 @@
 
         <div class="console-shell scroll-scale" id="traj-console-shell" data-particle-mode="quiet">
           <div class="console-pills-row" id="traj-pills" role="group" aria-label="Select demo sequence">
-            <button class="console-pill active" type="button" data-seq="table_tennis">
-              Table tennis<span class="pill-bench">Video-MME</span>
-            </button>
-            <button class="console-pill" type="button" data-seq="butterfly">
-              Butterfly<span class="pill-bench">MotionBench</span>
-            </button>
-            <button class="console-pill" type="button" data-seq="meerkats">
-              Meerkats<span class="pill-bench">HRVideoBench</span>
-            </button>
-            <button class="console-pill" type="button" data-seq="picnic">
+            <button class="console-pill active" type="button" data-seq="picnic">
               Picnic &amp; guitar<span class="pill-bench">MotionBench</span>
             </button>
             <button class="console-pill" type="button" data-seq="zebras">
               Zebras<span class="pill-bench">TOMATO</span>
+            </button>
+            <button class="console-pill" type="button" data-seq="meerkats">
+              Meerkats<span class="pill-bench">HRVideoBench</span>
+            </button>
+            <button class="console-pill" type="button" data-seq="butterfly">
+              Butterfly<span class="pill-bench">MotionBench</span>
+            </button>
+            <button class="console-pill" type="button" data-seq="table_tennis">
+              Table tennis<span class="pill-bench">Video-MME</span>
             </button>
           </div>
 
@@ -972,7 +978,7 @@
           </div>
 
           <div class="console-caption-box" id="traj-caption-box">
-            <p><strong id="traj-behavior-tag">Long saccade &amp; revisit.</strong> <span id="traj-description">Ocula alternates between the near player and far player across successive 0.6&nbsp;s pairs&#8288;—bringing each strike into fine view while retaining full court context for trajectory tracking.</span></p>
+            <p><strong id="traj-behavior-tag">Interaction tracking.</strong> <span id="traj-description">Gaze hops smoothly between the guitarist's strumming hands on the right and the friend filming with a smartphone on the left&#8288;—preserving evidence for both subjects.</span></p>
           </div>
         </div>
       </div>
@@ -1121,6 +1127,9 @@
       </div>
       <nav class="footer-right" aria-label="Footer">
         <a href="https://arxiv.org/abs/2612.02359" class="footer-link" target="_blank" rel="noopener noreferrer">arXiv</a>
+        <a href="https://github.com/hku-sail/Ocula" class="footer-link" target="_blank" rel="noopener noreferrer">Code</a>
+        <a href="https://huggingface.co/Ocula-ASP" class="footer-link" target="_blank" rel="noopener noreferrer">Checkpoints</a>
+        <a href="https://huggingface.co/datasets/Ocula-ASP/Ocula-Train" class="footer-link" target="_blank" rel="noopener noreferrer">Dataset</a>
         <a href="#cite" class="footer-link">BibTeX</a>
         <a href="#top" class="footer-link footer-top">
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 10V2.2M2.6 5.4 6 2l3.4 3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1131,9 +1140,9 @@
   </footer>
 
   <!-- Modular Vanilla JS (Zero External Dependencies) -->
-  <script src="assets/js/data.js?v=20261202d"></script>
-  <script src="assets/js/moser.js?v=20261202d"></script>
-  <script src="assets/js/particles.js?v=20261202d"></script>
-  <script src="assets/js/main.js?v=20261202d"></script>
+  <script src="assets/js/data.js?v=20261203b"></script>
+  <script src="assets/js/moser.js?v=20261203b"></script>
+  <script src="assets/js/particles.js?v=20261203b"></script>
+  <script src="assets/js/main.js?v=20261203b"></script>
 </body>
 </html>

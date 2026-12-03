@@ -434,48 +434,56 @@ window.OculaMoser = (function () {
     const { pts, cols, rows } = grid;
     const stride = cols + 1;
 
+    // Each encoder pixel averages S×S taps spread over its own warped footprint: the
+    // antialiasing the paper adapts to each pixel's source footprint. A single tap would
+    // alias (jagged poles, crawling stripes) and make Ocula look noisier than the
+    // area-averaged Uniform view it is compared with.
+    const S = 3;
+    const inv = 1 / (S * S);
     for (let oy = 0; oy < encH; oy++) {
-      const v = ((oy + 0.5) / encH) * rows;
-      const r0 = Math.min(rows - 1, v | 0);
-      const tv = v - r0;
-      const rowA = r0 * stride;
-      const rowB = (r0 + 1) * stride;
-
       for (let ox = 0; ox < encW; ox++) {
-        const u = ((ox + 0.5) / encW) * cols;
-        const c0 = Math.min(cols - 1, u | 0);
-        const tu = u - c0;
-
-        const i00 = (rowA + c0) * 2;
-        const i10 = (rowA + c0 + 1) * 2;
-        const i01 = (rowB + c0) * 2;
-        const i11 = (rowB + c0 + 1) * 2;
-
-        const sxNorm =
-          (pts[i00] * (1 - tu) + pts[i10] * tu) * (1 - tv) +
-          (pts[i01] * (1 - tu) + pts[i11] * tu) * tv;
-        const syNorm =
-          (pts[i00 + 1] * (1 - tu) + pts[i10 + 1] * tu) * (1 - tv) +
-          (pts[i01 + 1] * (1 - tu) + pts[i11 + 1] * tu) * tv;
-
-        // 2x2 antialiased supersampling from source for clean faithful pixel values
-        const fx = clamp(sxNorm * (sw - 1), 0, sw - 1.001);
-        const fy = clamp(syNorm * (sh - 1), 0, sh - 1.001);
-        const x0 = fx | 0, y0 = fy | 0;
-        const dx = fx - x0, dy = fy - y0;
-        const idx00 = (y0 * sw + x0) * 4;
-        const idx10 = idx00 + 4;
-        const idx01 = idx00 + sw * 4;
-        const idx11 = idx01 + 4;
-        const w00 = (1 - dx) * (1 - dy);
-        const w10 = dx * (1 - dy);
-        const w01 = (1 - dx) * dy;
-        const w11 = dx * dy;
-
+        let ar = 0, ag = 0, ab = 0;
+        for (let sy = 0; sy < S; sy++) {
+          const v = ((oy + (sy + 0.5) / S) / encH) * rows;
+          const r0 = Math.min(rows - 1, v | 0);
+          const tv = v - r0;
+          const rowA = r0 * stride;
+          const rowB = (r0 + 1) * stride;
+          for (let sx = 0; sx < S; sx++) {
+            const u = ((ox + (sx + 0.5) / S) / encW) * cols;
+            const c0 = Math.min(cols - 1, u | 0);
+            const tu = u - c0;
+            const i00 = (rowA + c0) * 2;
+            const i10 = (rowA + c0 + 1) * 2;
+            const i01 = (rowB + c0) * 2;
+            const i11 = (rowB + c0 + 1) * 2;
+            const sxNorm =
+              (pts[i00] * (1 - tu) + pts[i10] * tu) * (1 - tv) +
+              (pts[i01] * (1 - tu) + pts[i11] * tu) * tv;
+            const syNorm =
+              (pts[i00 + 1] * (1 - tu) + pts[i10 + 1] * tu) * (1 - tv) +
+              (pts[i01 + 1] * (1 - tu) + pts[i11 + 1] * tu) * tv;
+            const fx = clamp(sxNorm * (sw - 1), 0, sw - 1.001);
+            const fy = clamp(syNorm * (sh - 1), 0, sh - 1.001);
+            const x0 = fx | 0, y0 = fy | 0;
+            const dx = fx - x0, dy = fy - y0;
+            const idx00 = (y0 * sw + x0) * 4;
+            const idx10 = idx00 + 4;
+            const idx01 = idx00 + sw * 4;
+            const idx11 = idx01 + 4;
+            const w00 = (1 - dx) * (1 - dy);
+            const w10 = dx * (1 - dy);
+            const w01 = (1 - dx) * dy;
+            const w11 = dx * dy;
+            ar += src[idx00] * w00 + src[idx10] * w10 + src[idx01] * w01 + src[idx11] * w11;
+            ag += src[idx00 + 1] * w00 + src[idx10 + 1] * w10 + src[idx01 + 1] * w01 + src[idx11 + 1] * w11;
+            ab += src[idx00 + 2] * w00 + src[idx10 + 2] * w10 + src[idx01 + 2] * w01 + src[idx11 + 2] * w11;
+          }
+        }
         const di = (oy * encW + ox) * 4;
-        encPixels[di]     = src[idx00] * w00 + src[idx10] * w10 + src[idx01] * w01 + src[idx11] * w11;
-        encPixels[di + 1] = src[idx00 + 1] * w00 + src[idx10 + 1] * w10 + src[idx01 + 1] * w01 + src[idx11 + 1] * w11;
-        encPixels[di + 2] = src[idx00 + 2] * w00 + src[idx10 + 2] * w10 + src[idx01 + 2] * w01 + src[idx11 + 2] * w11;
+        encPixels[di] = ar * inv;
+        encPixels[di + 1] = ag * inv;
+        encPixels[di + 2] = ab * inv;
         encPixels[di + 3] = 255;
       }
     }
