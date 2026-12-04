@@ -35,7 +35,8 @@
     if (imgCache.has(src)) return imgCache.get(src);
     const p = new Promise((resolve) => {
       const img = new Image();
-      img.onload = () => resolve(img);
+      // decode before the first draw, so a scene swap never stalls a frame on a large JPEG
+      img.onload = () => (img.decode ? img.decode().catch(() => {}).then(() => resolve(img)) : resolve(img));
       img.onerror = () => resolve(img);
       img.src = src;
     });
@@ -119,6 +120,29 @@
     }
     return cv.width / cssW;
   }
+
+  // Cross-fade a canvas into its next drawing: a snapshot of what it shows now is laid over it
+  // and fades out while the canvas underneath is redrawn. Call just before drawing.
+  function ghostCanvas(cv, dur) {
+    if (prefersReduced || !cv || !cv.width || !cv.offsetParent || !cv.animate) return;
+    const g = document.createElement("canvas");
+    g.width = cv.width;
+    g.height = cv.height;
+    g.getContext("2d").drawImage(cv, 0, 0);
+    const cs = getComputedStyle(cv);
+    g.setAttribute("aria-hidden", "true");
+    g.style.cssText =
+      `position:absolute;margin:0;opacity:1;pointer-events:none;border-radius:${cs.borderRadius};` +
+      `left:${cv.offsetLeft + (parseFloat(cs.borderLeftWidth) || 0)}px;top:${cv.offsetTop + (parseFloat(cs.borderTopWidth) || 0)}px;` +
+      `width:${cv.clientWidth}px;height:${cv.clientHeight}px;`;
+    cv.after(g);
+    g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur || 440, easing: "cubic-bezier(0.25, 0.1, 0.25, 1)", fill: "forwards" })
+      .onfinish = () => g.remove();
+  }
+
+  const whenIdle = window.requestIdleCallback
+    ? (fn) => window.requestIdleCallback(fn, { timeout: 2500 })
+    : (fn) => setTimeout(fn, 1200);
 
   // Filled portion of range tracks (Apple-style)
   function setRangeFill(input) {
@@ -284,22 +308,66 @@
   const navSheet = document.getElementById("nav-sheet");
   const sheetLinks = navSheet ? Array.from(navSheet.querySelectorAll("a")) : [];
   let menuOpenY = 0;
+  let menuOpen = false;
+  let sheetHideTimer = 0;
+  sheetLinks.forEach((a, i) => a.style.setProperty("--i", i));
 
   function setMenu(open) {
-    if (!menuBtn || !navSheet || open === !navSheet.hidden) return;
-    navSheet.hidden = !open;
+    if (!menuBtn || !navSheet || open === menuOpen) return;
+    menuOpen = open;
     menuBtn.setAttribute("aria-expanded", String(open));
-    if (open) menuOpenY = window.scrollY;
+    clearTimeout(sheetHideTimer);
+    if (open) {
+      menuOpenY = window.scrollY;
+      navSheet.classList.remove("is-closing");
+      navSheet.hidden = false;
+      return;
+    }
+    // the sheet folds back toward the capsule before it leaves the page
+    if (prefersReduced || !navSheet.offsetParent) {
+      navSheet.hidden = true;
+      return;
+    }
+    navSheet.classList.add("is-closing");
+    sheetHideTimer = setTimeout(() => {
+      navSheet.hidden = true;
+      navSheet.classList.remove("is-closing");
+    }, 190);
+  }
+
+  // The capsule resizes smoothly to the next section name while the new name rises in
+  let labelAnims = [];
+  let labelPrimed = false;
+  function swapMenuLabel(name) {
+    if (!labelPrimed || prefersReduced || !menuBtn.offsetParent || !menuBtn.animate) {
+      menuLabel.textContent = name;
+      return;
+    }
+    const w0 = menuBtn.getBoundingClientRect().width;
+    labelAnims.forEach((a) => a.cancel());
+    menuLabel.textContent = name;
+    const w1 = menuBtn.getBoundingClientRect().width;
+    menuBtn.classList.add("is-swapping");
+    const label = menuLabel.animate(
+      [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
+      { duration: 340, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+    );
+    labelAnims = [label];
+    if (Math.abs(w1 - w0) > 0.5) {
+      labelAnims.push(menuBtn.animate([{ width: `${w0}px` }, { width: `${w1}px` }], { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }));
+    }
+    const done = labelAnims[labelAnims.length - 1];
+    done.onfinish = () => menuBtn.classList.remove("is-swapping");
   }
 
   if (menuBtn && navSheet) {
-    menuBtn.addEventListener("click", () => setMenu(navSheet.hidden));
+    menuBtn.addEventListener("click", () => setMenu(!menuOpen));
     sheetLinks.forEach((a) => a.addEventListener("click", () => setMenu(false)));
     document.addEventListener("pointerdown", (e) => {
-      if (!navSheet.hidden && !e.target.closest("#nav-sheet, #nav-menu-btn")) setMenu(false);
+      if (menuOpen && !e.target.closest("#nav-sheet, #nav-menu-btn")) setMenu(false);
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !navSheet.hidden) {
+      if (e.key === "Escape" && menuOpen) {
         setMenu(false);
         menuBtn.focus();
       }
@@ -342,9 +410,10 @@
     if (menuBtn && menuLabel && navLinks[activeIdx]) {
       const name = reached ? navLinks[activeIdx].textContent.trim() : "Sections";
       if (menuLabel.textContent !== name) {
-        menuLabel.textContent = name;
+        swapMenuLabel(name);
         menuBtn.setAttribute("aria-label", reached ? `Sections, current: ${name}` : "Sections");
       }
+      labelPrimed = true;
       sheetLinks.forEach((a, i) => {
         const on = reached && i === activeIdx;
         if (a.hasAttribute("aria-current") !== on) {
@@ -354,7 +423,7 @@
       });
     }
     // a page scroll dismisses the open menu (taps inside it are not scrolls)
-    if (navSheet && !navSheet.hidden && Math.abs(scroll - menuOpenY) > 80) setMenu(false);
+    if (navSheet && menuOpen && Math.abs(scroll - menuOpenY) > 80) setMenu(false);
   }
 
   function scheduleNav() {
@@ -368,6 +437,37 @@
   window.addEventListener("resize", () => { positionMarker(true); scheduleNav(); });
   window.addEventListener("load", () => { positionMarker(true); updateNavAndFold(); });
   updateNavAndFold();
+
+  // Rows that scroll sideways (phones) fade out at whichever edge still has more to show
+  (function initEdgeFades() {
+    const rows = Array.from(document.querySelectorAll(
+      ".scene-selector, .diagram-steps-nav, .method-tab-list, .console-pills-row, .benchmark-tabs, .segmented-control, .budget-pills, .svg-diagram-stage, .svg-chart-wrap"
+    ));
+    const update = (el) => {
+      const ox = getComputedStyle(el).overflowX;
+      const max = el.scrollWidth - el.clientWidth;
+      const on = (ox === "auto" || ox === "scroll") && max > 1;
+      el.classList.toggle("edge-fade", on);
+      el.classList.toggle("fade-l", on && el.scrollLeft > 1);
+      el.classList.toggle("fade-r", on && el.scrollLeft < max - 1);
+    };
+    rows.forEach((el) => {
+      let queued = false;
+      const queue = () => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => {
+          queued = false;
+          update(el);
+        });
+      };
+      el.addEventListener("scroll", queue, { passive: true });
+      if ("ResizeObserver" in window) new ResizeObserver(queue).observe(el);
+      new MutationObserver(queue).observe(el, { childList: true }); // charts redraw their svg
+      update(el);
+    });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => rows.forEach(update));
+  })();
 
   /* ========================================================================
      0B. Bidirectional Magnetic Scroll Reveals, Hysteresis Count-Up & Spring Focus
@@ -1166,14 +1266,32 @@
     let curPix = null;
     let userTouchedPg = false;
 
+    // The pill answers at once, but the picture, its gaze and its read-outs switch together once the
+    // next scene has decoded (the gaze never travels over the old photo); then the frames cross-fade.
+    // A slow network dims the stage after a beat so the wait reads as loading, not as a stuck click.
+    const pgShellEl = document.getElementById("playground-shell");
+    let sceneToken = 0;
     async function setScene(key) {
-      sceneKey = key;
+      const token = ++sceneToken;
       const sc = DATA.playgroundScenes[key];
       scenePills.forEach((b) => b.classList.toggle("active", b.dataset.scene === key));
+      const slow = setTimeout(() => { if (token === sceneToken && pgShellEl) pgShellEl.classList.add("is-loading"); }, 160);
+      const img = await loadImage(sc.img);
+      const pix = await getPixels(sc.img, 480, 288);
+      clearTimeout(slow);
+      if (token !== sceneToken) return; // a newer scene was chosen while this one loaded
+      if (curImg) [srcCanvas, warpCanvas, uniCanvas].forEach((cv) => ghostCanvas(cv));
+      if (pgShellEl) pgShellEl.classList.remove("is-loading");
+      sceneKey = key;
+      curImg = img;
+      curPix = pix;
       tgtGaze = sc.defaultGaze.slice();
-      curImg = await loadImage(sc.img);
-      curPix = await getPixels(sc.img, 480, 288);
       drawAll();
+      if (pgShellEl && !pgShellEl.classList.contains("is-ready")) {
+        pgShellEl.classList.add("is-ready");
+        // the other scenes are small; fetch them while idle so later switches are instant
+        whenIdle(() => Object.values(DATA.playgroundScenes).forEach((s) => loadImage(s.img)));
+      }
     }
 
     let srcUnit = fitCanvas(srcCanvas);
@@ -1221,7 +1339,16 @@
 
     srcCanvas.addEventListener("pointermove", updateFromPointer);
     srcCanvas.addEventListener("pointerdown", updateFromPointer);
-    scenePills.forEach((b) => b.addEventListener("click", () => { userTouchedPg = true; setScene(b.dataset.scene); }));
+    scenePills.forEach((b) => {
+      b.addEventListener("click", () => {
+        userTouchedPg = true;
+        if (!b.classList.contains("active")) setScene(b.dataset.scene);
+      });
+      // hovering or focusing a pill starts its download ahead of the click
+      const warm = () => loadImage(DATA.playgroundScenes[b.dataset.scene].img);
+      b.addEventListener("pointerenter", warm);
+      b.addEventListener("focus", warm);
+    });
 
     function setAlpha(val) {
       alpha = Number(val);
@@ -1794,18 +1921,25 @@
       ro.observe(encCanvas);
     }
 
-    async function loadSequence(key) {
-      seqKey = key;
-      const token = ++loadToken;
-      const seq = DATA.trajectories[key];
-      seqPills.forEach((p) => p.classList.toggle("active", p.dataset.seq === key));
+    function setCaption(seq) {
       if (tagEl) tagEl.textContent = `${seq.tag.replace(/[.\s]+$/, "")}.`;
       // word joiner keeps an em dash from starting a line
       if (descEl) descEl.textContent = seq.description.replace(/\s*—/g, "\u2060—");
       pulseSwap(captionBox);
+    }
+
+    // The pill answers at once; the clip itself (frames, gaze path and caption) switches whole
+    // once its frames have loaded, cross-fading from the one on screen. Until then the current
+    // clip keeps playing as it was, dimmed if the wait gets long enough to notice.
+    async function loadSequence(key) {
+      const token = ++loadToken;
+      const seq = DATA.trajectories[key];
+      seqPills.forEach((p) => p.classList.toggle("active", p.dataset.seq === key));
 
       // Drop-in MP4 support: set `video` on a clip in data.js to show the native player
       if (seq.video && videoStage && videoPlayer) {
+        seqKey = key;
+        setCaption(seq);
         hasVideo = true;
         videoStage.hidden = false;
         if (dualStage) dualStage.hidden = true;
@@ -1814,6 +1948,20 @@
         videoPlayer.play().catch(() => {});
         return;
       }
+
+      const slow = setTimeout(() => { if (token === loadToken && dualStage) dualStage.classList.add("is-loading"); }, 160);
+      const imgs = await Promise.all(seq.frames.map((f) => loadImage(f.img)));
+      clearTimeout(slow);
+      if (token !== loadToken) return; // a newer clip was chosen while loading
+
+      const swap = frameImgs.length === 5 && !hasVideo;
+      if (swap) {
+        ghostCanvas(srcCanvas);
+        ghostCanvas(encCanvas);
+      }
+      if (dualStage) dualStage.classList.remove("is-loading");
+      seqKey = key;
+      setCaption(seq);
 
       hasVideo = false;
       if (videoStage) videoStage.hidden = true;
@@ -1826,13 +1974,11 @@
         rangeInput.value = "0";
         setRangeFill(rangeInput);
       }
-
-      const imgs = await Promise.all(seq.frames.map((f) => loadImage(f.img)));
-      if (token !== loadToken) return; // a newer clip was chosen while loading
       frameImgs = imgs;
       framePix = imgs.map((im) => MOSER.getSourcePixels(im, 440, 330));
       lastKey = "";
       renderTraj();
+      if (dualStage) dualStage.classList.add("is-ready");
     }
 
     // Chip pair drawn on a crop (mirrors the DOM .roi-chip badges in section 02).
@@ -1958,7 +2104,13 @@
       drawRoiCompare(grid, roiBox, idx, grid.peakLinear);
     }
 
-    seqPills.forEach((p) => p.addEventListener("click", () => loadSequence(p.dataset.seq)));
+    seqPills.forEach((p) => {
+      p.addEventListener("click", () => { if (!p.classList.contains("active")) loadSequence(p.dataset.seq); });
+      // hovering or focusing a clip starts loading its frames ahead of the click
+      const warm = () => DATA.trajectories[p.dataset.seq].frames.forEach((f) => loadImage(f.img));
+      p.addEventListener("pointerenter", warm);
+      p.addEventListener("focus", warm);
+    });
 
     if (rangeInput) {
       rangeInput.addEventListener("pointerdown", () => { isDragging = true; });
@@ -2054,35 +2206,133 @@
       btn.className = "bench-tab" + (b.id === activeBench ? " active" : "");
       btn.textContent = b.name;
       btn.addEventListener("click", () => {
+        if (activeBench === b.id) return;
         activeBench = b.id;
         benchTabsEl.querySelectorAll(".bench-tab").forEach((x) => x.classList.toggle("active", x === btn));
-        renderBenchmarkChart();
+        renderBenchmarkChart("morph");
       });
       benchTabsEl.appendChild(btn);
     });
 
     filterBtns.forEach((b) => {
       b.addEventListener("click", () => {
+        if (activeFilter === b.dataset.filter) return;
         activeFilter = b.dataset.filter;
         filterBtns.forEach((x) => x.classList.toggle("active", x === b));
-        renderBenchmarkChart();
+        renderBenchmarkChart("morph");
       });
     });
 
     function growBars(wrap, sel, attrs) {
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          wrap.querySelectorAll(sel).forEach((el) => {
-            attrs.forEach((a) => el.setAttribute(a, el.dataset[a]));
-          });
-        });
+      const land = () => wrap.querySelectorAll(sel).forEach((el) => {
+        attrs.forEach((a) => el.setAttribute(a, el.dataset[a]));
       });
+      // reduced motion: bars are drawn at their final size before the first paint
+      if (prefersReduced) land();
+      else requestAnimationFrame(() => requestAnimationFrame(land));
+    }
+
+    /* Switching a benchmark, model or budget setting morphs the chart from what is on screen:
+       bars resize, rows slide to their new rank, values count along with the bar ends, and only
+       the parts that cannot move (gridlines of a new axis, new rows) fade in. Scrolling a chart
+       into view still replays its full grow-in. */
+    const MORPH_MS = 640;
+    // CSS cubic-bezier in JS, so a counting number keeps the exact pace of its bar
+    function bezier(x1, y1, x2, y2) {
+      const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+      const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+      return (x) => {
+        let t = x;
+        for (let i = 0; i < 8; i++) {
+          const e = ((ax * t + bx) * t + cx) * t - x;
+          const d = (3 * ax * t + 2 * bx) * t + cx;
+          if (Math.abs(e) < 1e-5 || Math.abs(d) < 1e-6) break;
+          t = Math.min(1, Math.max(0, t - e / d));
+        }
+        return ((ay * t + by) * t + cy) * t;
+      };
+    }
+    const morphEase = bezier(0.22, 1, 0.36, 1);
+    const fmtSigned = (d, dec) => (d > 0 ? `+${d.toFixed(dec)}` : d < 0 ? `−${Math.abs(d).toFixed(dec)}` : (0).toFixed(dec));
+
+    // Counts every `[data-to]` text in `root` from `data-from` to `data-to` over one morph
+    function countTexts(root, store) {
+      cancelAnimationFrame(store.raf);
+      const els = Array.from(root.querySelectorAll("[data-to]"));
+      if (!els.length) return;
+      const t0 = performance.now();
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / MORPH_MS);
+        const k = morphEase(p);
+        els.forEach((el) => {
+          if (p >= 1) { el.textContent = el.dataset.final; return; }
+          const a = +el.dataset.from, b = +el.dataset.to, dec = +(el.dataset.dec || 2);
+          const v = a + (b - a) * k;
+          el.textContent = (el.dataset.pre || "") + (el.dataset.signed ? fmtSigned(v, dec) : v.toFixed(dec));
+        });
+        if (p < 1) store.raf = requestAnimationFrame(step);
+      };
+      store.raf = requestAnimationFrame(step);
+    }
+
+    // Offset of a running CSS transform (an SVG element's px are its user units)
+    function shiftOf(el, axis) {
+      const tf = getComputedStyle(el).transform;
+      if (!tf || tf === "none") return 0;
+      const m = new DOMMatrixReadOnly(tf);
+      return axis === "x" ? m.e : m.f;
+    }
+    // A geometry value as currently drawn, mid-transition included
+    function drawnOf(el, prop) {
+      const v = parseFloat(getComputedStyle(el)[prop]);
+      return Number.isFinite(v) ? v : +el.getAttribute(prop) || 0;
+    }
+
+    const benchCard = document.getElementById("benchmark-chart-card");
+    const benchCount = { raf: 0 };
+    let benchHeightAnim = null;
+
+    // What the accuracy chart shows right now, keyed by method
+    function snapshotBench() {
+      const svg = benchSvgWrap.querySelector("svg");
+      if (!svg || prefersReduced) return null;
+      const snap = { W: svg.viewBox.baseVal.width, grid: svg.dataset.grid, rows: {}, refX: null, dense: null };
+      svg.querySelectorAll("[data-key]").forEach((g) => {
+        const bar = g.querySelector(".ch-bar");
+        const val = g.querySelector(".ch-val");
+        if (!bar || !val) return;
+        snap.rows[g.dataset.key] = {
+          y: +g.dataset.y + shiftOf(g, "y"),
+          bw: drawnOf(bar, "width"),
+          vx: +val.dataset.x + shiftOf(val, "x"),
+          labelIn: val.dataset.in === "1",
+          val: parseFloat(val.textContent)
+        };
+      });
+      const dense = svg.querySelector(".ch-dense");
+      if (dense) snap.refX = +dense.dataset.x + shiftOf(dense, "x");
+      const denseHead = svg.querySelector(".ch-dense-head text");
+      if (denseHead) snap.dense = parseFloat(denseHead.textContent.replace(/[^\d.]/g, ""));
+      return snap;
+    }
+
+    // Swap a text block, fading it in only when its words actually change
+    function setTextSoft(el, build, soft) {
+      if (!el) return;
+      const before = el.textContent;
+      build(el);
+      if (soft && el.textContent !== before) pulseSwap(el);
     }
 
     // Grouped by how each family reaches the shared token budget, so the 256-patch pruning
     // methods never interleave with the 64-patch ones. A patch column shows what each one encodes.
     // Phones get a compact layout drawn at the card's own width instead of a sideways scroll.
-    function renderBenchmarkChart() {
+    function renderBenchmarkChart(mode) {
+      const prev = mode === "morph" ? snapshotBench() : null;
+      const h0 = prev && benchCard ? benchCard.offsetHeight : 0;
+      if (benchHeightAnim) { benchHeightAnim.cancel(); benchHeightAnim = null; }
+      cancelAnimationFrame(benchCount.raf);
+
       const meta = DATA.benchmarks.find((x) => x.id === activeBench);
       const is4B = activeFilter === "qwen4b";
       const rows = (is4B ? DATA.results4B : DATA.results8B)[activeBench];
@@ -2091,23 +2341,23 @@
         .map((g) => ({ ...g, rows: rows.filter((r) => r.group === g.id).sort((a, b) => b.val - a.val) }))
         .filter((g) => g.rows.length);
 
-      benchSub.textContent = `${meta.name} · ${meta.cat} · ${meta.questions}${is4B ? " · Qwen3-VL-4B" : ""}`;
-      if (benchTakeaway) {
-        benchTakeaway.textContent = "";
+      setTextSoft(benchSub, (el) => { el.textContent = `${meta.name} · ${meta.cat} · ${meta.questions}${is4B ? " · Qwen3-VL-4B" : ""}`; }, !!prev);
+      setTextSoft(benchTakeaway, (el) => {
+        el.textContent = "";
         const lead = is4B ? meta.lead4B : meta.lead;
         const body = is4B ? meta.takeaway4B : meta.takeaway;
         if (lead) {
           const b = document.createElement("strong");
           b.textContent = lead;
-          benchTakeaway.append(b, " ");
+          el.append(b, " ");
         }
-        if (body) benchTakeaway.append(body);
-      }
-      if (benchFoot) {
-        benchFoot.textContent = is4B
+        if (body) el.append(body);
+      }, !!prev);
+      setTextSoft(benchFoot, (el) => {
+        el.textContent = is4B
           ? "Controlled comparison using a separately trained Qwen3-VL-4B model at 64 input patches and 16 LLM visual tokens per frame pair. Δ denotes Ocula minus each baseline in percentage points."
           : "All methods operate at a nominal budget of 16 LLM visual tokens per frame pair (or under Ocula’s per-video token cap). Δ denotes Ocula minus each baseline in percentage points; dashed line marks Dense Uniform (256 patches, 64 tokens).";
-      }
+      }, !!prev);
 
       const wrapW = benchSvgWrap.clientWidth || 1040;
       const narrow = wrapW < 640;
@@ -2117,9 +2367,12 @@
       const vals = rows.map((r) => r.val);
       if (showDense) vals.push(meta.dense);
       const minV = Math.max(0, Math.floor((Math.min(...vals) - (narrow ? 6 : 4)) / 5) * 5);
-      const maxV = Math.min(100, Math.ceil((Math.max(...vals) + (narrow ? 1 : 3)) / 5) * 5);
+      // values sit inside the bars, so the axis needs only a little headroom past the longest one
+      const maxV = Math.min(100, Math.ceil((Math.max(...vals) + (narrow ? 1 : 1.5)) / 5) * 5);
 
       const W = narrow ? Math.max(300, Math.round(wrapW)) : 1040;
+      // a different drawing width (a phone turning) simply redraws
+      const from = prev && prev.W === W ? prev : null;
       const PX = narrow ? 0 : 16;
       const nameX = PX + (narrow ? 8 : 12);
       const pNumR = narrow ? 120 : 260;       // right edge of the patch counts
@@ -2137,6 +2390,7 @@
       let y = top;
       let svg = "";
       let gridSvg = "";
+      let denseSvg = "";
       let barIdx = 0;
 
       // grid + dense reference are drawn per block, so they never cross a group heading
@@ -2145,54 +2399,95 @@
           gridSvg += `<line x1="${xs(tv)}" y1="${y0}" x2="${xs(tv)}" y2="${y1}" stroke="${C.grid}" stroke-width="1"/>`;
         }
         if (showDense) {
-          gridSvg += `<line x1="${refX}" y1="${y0}" x2="${refX}" y2="${y1}" stroke="#aeaeb2" stroke-width="1.25" stroke-dasharray="3 4" stroke-linecap="round"/>`;
+          denseSvg += `<line x1="${refX}" y1="${y0}" x2="${refX}" y2="${y1}" stroke="#aeaeb2" stroke-width="1.25" stroke-dasharray="3 4" stroke-linecap="round"/>`;
         }
       }
 
+      // rough tabular width of a value label, enough to decide whether it fits inside its bar
+      const valW = (s, size) => [...s].reduce((w, ch) => w + (ch === "." ? 0.3 : 0.62) * size, 0);
+
       function row(r, yy, h) {
         const isOurs = r.group === "ours";
+        const p = from ? from.rows[r.method] : null;
         const mid = yy + h / 2;
         const bw = Math.max(4, xs(r.val) - x0);
-        const barH = narrow ? (isOurs ? 20 : 16) : (isOurs ? 22 : 18);
-        const delay = `${barIdx * 26}ms`;
+        const barH = narrow ? (isOurs ? 22 : 18) : (isOurs ? 24 : 20);
+        const delayMs = barIdx * 26;
+        const delay = `${delayMs}ms`;
         let out = "";
+        // a faint band follows the pointer so each row reads across from name to Δ
+        if (!isOurs) out += `<rect class="ch-row-bg" x="${PX}" y="${yy + 1}" width="${W - 2 * PX}" height="${h - 2}" rx="9"/>`;
         out += `<text class="ch-t" x="${nameX}" y="${mid + 4.5}" font-size="${fs}" font-weight="${isOurs ? 600 : 500}" fill="${isOurs ? C.ink : C.ink2}">${isOurs && narrow ? "Ocula" : r.method}</text>`;
         out += `<text class="ch-n" x="${pNumR}" y="${mid + 4}" text-anchor="end" font-size="${narrow ? 11.5 : 12}" font-weight="${isOurs ? 600 : 500}" fill="${isOurs ? C.oursInk : C.ink3}">${r.patches}</text>`;
         if (!narrow) {
-          const pw = Math.max(3, (r.patches / P_MAX) * P_W);
-          out += `<rect class="anim-bar" x="${pNumR + 10}" y="${mid - 3}" width="0" data-width="${pw.toFixed(1)}" height="6" rx="3" fill="${isOurs ? C.ours : "#c7c7cc"}" style="transition: width 700ms ${EASE} ${delay}"/>`;
+          // patch counts never change between states, so a morph leaves these alone
+          const pw = Math.max(3, (r.patches / P_MAX) * P_W).toFixed(1);
+          out += from
+            ? `<rect x="${pNumR + 10}" y="${mid - 3}" width="${pw}" height="6" rx="3" fill="${isOurs ? C.ours : "#c7c7cc"}"/>`
+            : `<rect class="anim-bar" x="${pNumR + 10}" y="${mid - 3}" width="0" data-width="${pw}" height="6" rx="3" fill="${isOurs ? C.ours : "#c7c7cc"}" style="transition: width 700ms ${EASE} ${delay}"/>`;
         }
-        out += `<rect class="anim-bar" x="${x0}" y="${mid - barH / 2}" width="0" data-width="${bw.toFixed(1)}" height="${barH}" rx="${barH / 2 - 3}" fill="${isOurs ? C.ours : C.pruning}" style="transition: width 760ms ${EASE} ${delay}"/>`;
+        const barGeo = !from
+          ? `width="0" data-width="${bw.toFixed(1)}" style="transition: width 760ms ${EASE} ${delay}"`
+          : p
+            ? `width="${p.bw.toFixed(1)}" data-width="${bw.toFixed(1)}" style="transition: width ${MORPH_MS}ms ${EASE}"`
+            : `width="${bw.toFixed(1)}" data-width="${bw.toFixed(1)}"`;
+        out += `<rect class="anim-bar ch-bar" x="${x0}" y="${mid - barH / 2}" ${barGeo} height="${barH}" rx="${barH / 2 - 3}" fill="${isOurs ? C.ours : C.pruning}"/>`;
 
-        if (narrow && bw >= 46) {
-          // compact: the value sits inside the bar end
-          out += `<text class="ch-n" x="${x0 + bw - 6}" y="${mid + 4}" text-anchor="end" font-size="11" font-weight="${isOurs ? 700 : 600}" fill="${isOurs ? "#ffffff" : C.ink}">${r.val.toFixed(2)}</text>`;
+        // The value rides inside the bar end, where no gridline or the dense line can run through it
+        // (both are drawn underneath the bars). A bar too short to hold it, which only happens on the
+        // narrowest phones, puts it just past the end on a halo instead. On a fresh draw values fade
+        // in as their bars land; in a morph they ride the bar end and count to the new value.
+        const txt = r.val.toFixed(2);
+        const vfs = narrow ? (isOurs ? 11.5 : 11) : (isOurs ? 13 : 12);
+        const pad = narrow ? 7 : 9;
+        const vy = (mid + vfs * 0.36).toFixed(1);
+        const labelIn = bw >= valW(txt, vfs) + 2 * pad;
+        const vx = labelIn ? x0 + bw - pad : x0 + bw + 6;
+        let vCls = labelIn ? "" : isOurs ? " ch-halo-ours" : " ch-halo";
+        let vAttr = "";
+        let vTxt = txt;
+        if (!from) {
+          if (!prefersReduced) {
+            vCls += " ch-val-intro";
+            vAttr = ` style="opacity:0;transition:opacity 300ms ease ${delayMs + 460}ms"`;
+          }
+        } else if (p && p.labelIn === labelIn && Number.isFinite(p.val)) {
+          vCls += " ch-glide";
+          vAttr = ` style="transform: translateX(${(p.vx - vx).toFixed(1)}px)" data-from="${p.val}" data-to="${r.val}" data-final="${txt}"`;
+          vTxt = p.val.toFixed(2);
         } else {
-          // value just past the bar end; a tile-coloured mask breaks the dense line behind it
-          const vx = x0 + bw + (narrow ? 6 : 10);
-          out += `<rect class="${isOurs ? "ch-mask-ours" : "ch-mask"}" x="${vx - 5}" y="${mid - 9.5}" width="${narrow ? 42 : isOurs ? 52 : 50}" height="19" rx="5"/>`;
-          out += `<text class="ch-n" x="${vx}" y="${mid + 4.5}" font-size="${narrow ? 11 : 13}" font-weight="${isOurs ? 700 : 500}" fill="${isOurs ? C.oursInk : C.ink}">${r.val.toFixed(2)}</text>`;
+          vCls += " ch-swap";
         }
+        out += `<text class="ch-n ch-val${vCls}" data-x="${vx.toFixed(1)}" data-in="${labelIn ? 1 : 0}" x="${vx.toFixed(1)}" y="${vy}"${labelIn ? ' text-anchor="end"' : ""} font-size="${vfs}" font-weight="${isOurs ? 700 : 600}" fill="${labelIn ? (isOurs ? "#ffffff" : C.ink) : (isOurs ? C.oursInk : C.ink)}"${vAttr}>${vTxt}</text>`;
 
         if (isOurs) {
           out += `<text class="ch-n" x="${dX}" y="${mid + 4.5}" text-anchor="end" font-size="${fs}" font-weight="600" fill="${C.ink4}">—</text>`;
         } else {
           // the paper's own Δ where it gives one (see data.js), else from the rounded values
           const d = typeof r.d === "number" ? r.d : Math.round((ours.val - r.val) * 100) / 100;
-          const sign = d > 0 ? `+${d.toFixed(2)}` : d < 0 ? `−${Math.abs(d).toFixed(2)}` : "0.00";
           const col = d > 0 ? C.pos : d < 0 ? C.neg : C.ink3;
-          out += `<text class="ch-n" x="${dX}" y="${mid + 4.5}" text-anchor="end" font-size="${narrow ? 12 : 13}" font-weight="600" fill="${col}">${sign}</text>`;
+          out += `<text class="ch-n${from ? " ch-swap" : ""}" x="${dX}" y="${mid + 4.5}" text-anchor="end" font-size="${narrow ? 12 : 13}" font-weight="600" fill="${col}">${fmtSigned(d, 2)}</text>`;
         }
         barIdx++;
-        return out;
+        // rows keep their method as a key, so the next state can find and move them
+        const dy = p ? p.y - yy : 0;
+        const rCls = (isOurs ? "ch-row-ours" : "ch-row") + (from && !p ? " ch-enter" : Math.abs(dy) > 0.5 ? " ch-glide" : "");
+        const rStyle = Math.abs(dy) > 0.5 ? ` style="transform: translateY(${dy.toFixed(1)}px)"` : "";
+        return `<g class="${rCls}" data-key="${r.method}" data-y="${yy}"${rStyle}>${out}</g>`;
       }
 
       // Column heads
       svg += `<text class="ch-t" x="${pNumR}" y="${top - 12}" text-anchor="end" font-size="11" font-weight="600" fill="${C.ink4}">Patches</text>`;
       svg += `<text class="ch-t" x="${x0}" y="${top - 12}" font-size="11" font-weight="600" fill="${C.ink4}">${narrow ? "Accuracy" : "Accuracy (%)"}</text>`;
       svg += `<text class="ch-t" x="${dX}" y="${top - 12}" text-anchor="end" font-size="11" font-weight="600" fill="${C.ink4}">${narrow ? "Δ" : "Ocula Δ"}</text>`;
+      // the dense reference glides to its new value when it had one on screen, else fades in
+      const denseDx = from && showDense && from.refX !== null ? from.refX - refX : null;
+      const denseCls = !from ? "" : denseDx !== null ? " ch-glide" : " ch-enter";
+      const denseStyle = denseDx !== null ? ` style="transform: translateX(${denseDx.toFixed(1)}px)"` : "";
       if (showDense && !narrow) {
-        svg += `<text class="ch-n" x="${refX}" y="${top - 12}" text-anchor="middle" font-size="11" font-weight="600" fill="${C.ink3}">Dense · ${meta.dense.toFixed(2)}</text>`;
+        const dTxt = meta.dense.toFixed(2);
+        const count = denseDx !== null && Number.isFinite(from.dense) ? ` data-from="${from.dense}" data-to="${meta.dense}" data-pre="Dense · " data-final="Dense · ${dTxt}"` : "";
+        svg += `<g class="ch-dense-head${denseCls}"${denseStyle}><text class="ch-n" x="${refX}" y="${top - 12}" text-anchor="middle" font-size="11" font-weight="600" fill="${C.ink3}"${count}>Dense · ${count ? from.dense.toFixed(2) : dTxt}</text></g>`;
       }
 
       // Ocula
@@ -2220,13 +2515,41 @@
 
       // Axis
       y += 6;
+      let axisSvg = "";
       for (let tv = minV; tv <= maxV + 1e-6; tv += tickStep) {
-        svg += `<text class="ch-n" x="${xs(tv)}" y="${y + 14}" text-anchor="middle" font-size="11" fill="${C.ink4}">${tv.toFixed(0)}</text>`;
+        axisSvg += `<text class="ch-n" x="${xs(tv)}" y="${y + 14}" text-anchor="middle" font-size="11" fill="${C.ink4}">${tv.toFixed(0)}</text>`;
       }
       const H = y + 22;
+      // a new axis cannot morph from the old one, so its gridlines and ticks fade in instead
+      const gridKey = `${minV}|${maxV}|${tickStep}|${H}`;
+      const gridCls = from && from.grid !== gridKey ? ' class="ch-enter"' : "";
 
-      benchSvgWrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${meta.name} accuracy by method family">${gridSvg}${svg}</svg>`;
-      growBars(benchSvgWrap, ".anim-bar", ["width"]);
+      benchSvgWrap.innerHTML =
+        `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${meta.name} accuracy by method family" data-grid="${gridKey}">` +
+        `<g${gridCls}>${gridSvg}</g>` +
+        (denseSvg ? `<g class="ch-dense${denseCls}" data-x="${refX}"${denseStyle}>${denseSvg}</g>` : "") +
+        `${svg}<g${gridCls}>${axisSvg}</g></svg>`;
+
+      const land = () => {
+        benchSvgWrap.querySelectorAll(".anim-bar").forEach((el) => el.setAttribute("width", el.dataset.width));
+        benchSvgWrap.querySelectorAll(".ch-glide").forEach((el) => { el.style.transform = "none"; });
+        benchSvgWrap.querySelectorAll(".ch-val-intro").forEach((el) => { el.style.opacity = "1"; });
+        if (from) countTexts(benchSvgWrap, benchCount);
+      };
+      if (prefersReduced) land();
+      else requestAnimationFrame(() => requestAnimationFrame(land));
+
+      // The card eases to its new height (a model switch drops or adds whole groups)
+      if (prev && benchCard) {
+        const h1 = benchCard.offsetHeight;
+        if (Math.abs(h1 - h0) > 1) {
+          benchCard.style.overflow = "hidden";
+          benchHeightAnim = benchCard.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: MORPH_MS, easing: EASE });
+          const done = () => { benchCard.style.overflow = ""; };
+          benchHeightAnim.onfinish = done;
+          benchHeightAnim.oncancel = done;
+        }
+      }
     }
 
     // Phones: the compact layout is drawn at the card's width, so redraw when that width changes
@@ -2277,20 +2600,36 @@
     }
 
     let activeBudgetIdx = 1;
-    function renderBudgetChart(bIdx) {
+    const budCount = { raf: 0 };
+    // Bars and Δ labels of the budget chart as currently drawn, mid-morph included
+    function snapshotBudget() {
+      const svg = budSvgWrap && budSvgWrap.querySelector("svg");
+      if (!svg || prefersReduced) return null;
+      return {
+        bars: Array.from(svg.querySelectorAll(".bud-bar")).map((el) => ({ y: drawnOf(el, "y"), h: drawnOf(el, "height") })),
+        labels: Array.from(svg.querySelectorAll(".bud-delta")).map((el) => ({
+          y: +el.dataset.y + shiftOf(el, "y"),
+          v: parseFloat(el.textContent.replace("−", "-"))
+        }))
+      };
+    }
+
+    function renderBudgetChart(bIdx, mode) {
       if (!budSvgWrap) return;
+      const from = mode === "morph" ? snapshotBudget() : null;
+      cancelAnimationFrame(budCount.raf);
       activeBudgetIdx = bIdx;
       budPills.forEach((p) => p.classList.toggle("active", Number(p.dataset.bidx) === bIdx));
       const setting = DATA.budgetSettings[bIdx];
-      if (budTakeaway) {
-        budTakeaway.textContent = "";
+      setTextSoft(budTakeaway, (el) => {
+        el.textContent = "";
         if (setting.lead) {
           const b = document.createElement("strong");
           b.textContent = setting.lead;
-          budTakeaway.append(b, " ");
+          el.append(b, " ");
         }
-        budTakeaway.append(setting.takeaway);
-      }
+        el.append(setting.takeaway);
+      }, !!from);
 
       const W = 540, H = 232;
       const padL = 32, padR = 8, padT = 30, padB = 32;
@@ -2323,23 +2662,41 @@
         const oY = baseY - oH;
         const cY = baseY - cH;
 
-        svg += `<rect class="bud-bar" x="${cx - barW - 1.5}" y="${baseY}" height="0" data-y="${cY.toFixed(1)}" data-height="${cH.toFixed(1)}" width="${barW}" rx="4" fill="${C.pruning}" style="transition: y 700ms ${EASE} ${i * 34}ms, height 700ms ${EASE} ${i * 34}ms"/>`;
-        svg += `<rect class="bud-bar" x="${cx + 1.5}" y="${baseY}" height="0" data-y="${oY.toFixed(1)}" data-height="${oH.toFixed(1)}" width="${barW}" rx="4" fill="${C.ours}" style="transition: y 740ms ${EASE} ${i * 34 + 40}ms, height 740ms ${EASE} ${i * 34 + 40}ms"/>`;
+        // a fresh draw grows each pair from the baseline; a new setting morphs from the drawn heights
+        const geo = (pb, yT, hT, dur, delay) => pb
+          ? `y="${pb.y.toFixed(1)}" height="${pb.h.toFixed(1)}" data-y="${yT.toFixed(1)}" data-height="${hT.toFixed(1)}" style="transition: y ${MORPH_MS}ms ${EASE} ${i * 18}ms, height ${MORPH_MS}ms ${EASE} ${i * 18}ms"`
+          : `y="${baseY}" height="0" data-y="${yT.toFixed(1)}" data-height="${hT.toFixed(1)}" style="transition: y ${dur}ms ${EASE} ${delay}ms, height ${dur}ms ${EASE} ${delay}ms"`;
+        svg += `<rect class="bud-bar" x="${cx - barW - 1.5}" ${geo(from && from.bars[2 * i], cY, cH, 700, i * 34)} width="${barW}" rx="4" fill="${C.pruning}"/>`;
+        svg += `<rect class="bud-bar" x="${cx + 1.5}" ${geo(from && from.bars[2 * i + 1], oY, oH, 740, i * 34 + 40)} width="${barW}" rx="4" fill="${C.ours}"/>`;
 
         // round to 0.01 first so float noise (e.g. 0.7499…) never flips the last digit
         const diff = Math.round((oVal - cVal) * 100) / 100;
-        const dStr = diff > 0 ? `+${diff.toFixed(1)}` : diff < 0 ? `−${Math.abs(diff).toFixed(1)}` : "0.0";
+        const dStr = fmtSigned(diff, 1);
         const dCol = diff > 0 ? C.pos : diff < 0 ? C.neg : C.ink3;
-        svg += `<text class="ch-n" x="${cx}" y="${Math.min(oY, cY) - 6}" text-anchor="middle" font-size="11" font-weight="600" fill="${dCol}">${dStr}</text>`;
+        const ly = Math.min(oY, cY) - 6;
+        const pl = from && from.labels[i];
+        const ride = pl && Number.isFinite(pl.v)
+          ? ` class="ch-n bud-delta ch-glide" style="transform: translateY(${(pl.y - ly).toFixed(1)}px)" data-from="${pl.v}" data-to="${diff}" data-dec="1" data-signed="1" data-final="${dStr}"`
+          : ` class="ch-n bud-delta"`;
+        svg += `<text${ride} data-y="${ly.toFixed(1)}" x="${cx}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" fill="${dCol}">${ride.includes("data-from") ? fmtSigned(pl.v, 1) : dStr}</text>`;
         svg += `<text class="ch-t" x="${cx}" y="${H - 11}" text-anchor="middle" font-size="11" font-weight="500" fill="${C.ink3}">${DATA.budgetBenchShort[i]}</text>`;
       }
 
       svg += `</svg>`;
       budSvgWrap.innerHTML = svg;
       growBars(budSvgWrap, ".bud-bar", ["y", "height"]);
+      if (from) {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          budSvgWrap.querySelectorAll(".ch-glide").forEach((el) => { el.style.transform = "none"; });
+          countTexts(budSvgWrap, budCount);
+        }));
+      }
     }
 
-    budPills.forEach((p) => p.addEventListener("click", () => renderBudgetChart(Number(p.dataset.bidx))));
+    budPills.forEach((p) => p.addEventListener("click", () => {
+      const idx = Number(p.dataset.bidx);
+      if (idx !== activeBudgetIdx) renderBudgetChart(idx, "morph");
+    }));
 
     attachSegThumb(benchTabsEl, ".bench-tab");
     attachSegThumb(document.getElementById("bench-filter-seg"), ".seg-btn");
@@ -2680,14 +3037,38 @@
           try { document.execCommand("copy"); } catch (_) {}
           document.body.removeChild(ta);
         }
-        copyLbl.textContent = "Copied";
+        swapLabel("Copied");
         copyBtn.classList.add("is-copied");
+        if (!prefersReduced) {
+          bib.classList.remove("is-flash");
+          void bib.offsetWidth; // restart the wash on a repeat click
+          bib.classList.add("is-flash");
+        }
         clearTimeout(copyBtn._t);
         copyBtn._t = setTimeout(() => {
-          copyLbl.textContent = "Copy";
+          swapLabel("Copy");
           copyBtn.classList.remove("is-copied");
         }, 1800);
       });
+      bib.addEventListener("animationend", () => bib.classList.remove("is-flash"));
+    }
+
+    // The button glides to the new label's width (it sits at the row's right edge) as the word rises in
+    let labelAnims = [];
+    function swapLabel(text) {
+      if (copyLbl.textContent === text) return;
+      if (prefersReduced || !copyBtn.animate) {
+        copyLbl.textContent = text;
+        return;
+      }
+      const w0 = copyBtn.getBoundingClientRect().width;
+      labelAnims.forEach((a) => a.cancel());
+      copyLbl.textContent = text;
+      const w1 = copyBtn.getBoundingClientRect().width;
+      labelAnims = [
+        copyBtn.animate([{ width: `${w0}px` }, { width: `${w1}px` }], { duration: 380, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }),
+        copyLbl.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 300, easing: "cubic-bezier(0.22, 1, 0.36, 1)" })
+      ];
     }
   })();
 })();

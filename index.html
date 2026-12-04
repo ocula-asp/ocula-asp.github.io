@@ -77,7 +77,7 @@
        (SF on Apple devices), so the page renders immediately and swaps in when ready. -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap" media="print" onload="this.media='all'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap" /></noscript>
-  <link rel="stylesheet" href="assets/css/style.css?v=20261203c" />
+  <link rel="stylesheet" href="assets/css/style.css?v=20261204d" />
   <!-- Figure 1 waits for all of these; let the preload scanner fetch them before main.js runs -->
   <link rel="preload" as="image" href="assets/img/teaser/ocula_pano.jpg" fetchpriority="high" />
   <link rel="preload" as="image" href="assets/img/teaser/human_fovea.jpg" fetchpriority="high" />
@@ -1105,9 +1105,12 @@
           <div class="cite-head">
             <h2 class="cite-heading">BibTeX</h2>
             <button class="copy-btn" id="copy-bibtex-btn" type="button">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <rect x="5" y="5" width="9" height="9" rx="2" stroke="currentColor" stroke-width="1.5"/>
-                <path d="M3 11V3C3 2.44772 3.44772 2 4 2H11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <svg class="copy-ic" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <g class="copy-ic-copy">
+                  <rect x="5" y="5" width="9" height="9" rx="2" stroke="currentColor" stroke-width="1.5"/>
+                  <path d="M3 11V3C3 2.44772 3.44772 2 4 2H11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </g>
+                <path class="copy-ic-check" d="M3.5 8.6 6.5 11.5 12.5 4.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
               <span id="copy-bibtex-label" aria-live="polite">Copy</span>
             </button>
@@ -1158,6 +1161,6 @@
   <script src="assets/js/data.js?v=20261203e"></script>
   <script src="assets/js/moser.js?v=20261203e"></script>
   <script src="assets/js/particles.js?v=20261203e"></script>
-  <script src="assets/js/main.js?v=20261203e"></script>
+  <script src="assets/js/main.js?v=20261204d"></script>
 </body>
 </html>
