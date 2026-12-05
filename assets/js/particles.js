@@ -470,7 +470,11 @@
     rafId = null;
     if (paused) return;
     rafId = requestAnimationFrame(tick);
-    if (now - lastDrawAt < 30 && isCalm(now)) return;
+    // The canvas is fixed, so a scroll does not move it. Outside the hero (where the fog follows
+    // the title up the screen) it is redrawn at ~30 fps while the page scrolls, which leaves the
+    // frame to the content: this full-screen, full-resolution redraw is the heaviest paint per frame.
+    const scrolling = now - lastScrollAt < 400 && !(heroMode && fogRect);
+    if (now - lastDrawAt < 30 && (scrolling || isCalm(now))) return;
     lastDrawAt = now;
     frame(now);
   }

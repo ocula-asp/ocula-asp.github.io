@@ -23,7 +23,7 @@
   /* Hairlines */
   --line: rgba(0, 0, 0, 0.08);
   --line-2: rgba(0, 0, 0, 0.14);
-  /* Apple's content-width section rule (rgba(0,0,0,.16) on white) */
+  /* chapter-mark hairline where it leaves the section name (it fades out from there) */
   --rule: rgba(0, 0, 0, 0.16);
 
   /* Ocula blue (paper figures + logo) */
@@ -981,34 +981,31 @@ input[type="range"]::-moz-range-thumb {
 /* ==========================================================================
    Sections
    ========================================================================== */
+/* Sections part by space and by their own chapter mark (below), not by a rule between them */
 .section {
   position: relative;
-  padding: 0 0 128px;
+  padding: 0 0 152px;
   background: transparent;
-  scroll-margin-top: 72px;
+  /* anchor jumps land the chapter mark clear of the floating island */
+  scroll-margin-top: 104px;
 }
 
 .section-tinted {
   background: transparent;
 }
 
-.section:not(.hero-section) > .container::before {
-  content: "";
-  display: block;
-  height: 1px;
-  margin-bottom: 32px;
-  background: var(--rule);
-}
-
 .section-header {
   margin-bottom: 52px;
 }
 
+/* Chapter mark: number, name, and a hairline that runs on from them and fades into the page.
+   It says where a section begins without walling it off from the one before (a full-width
+   rule between sections read as a cut). On reveal the line draws out from the name. */
 .section-kicker {
-  display: inline-flex;
-  align-items: baseline;
+  display: flex;
+  align-items: center;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   font-family: var(--font-text);
   font-size: 17px;
   font-weight: 600;
@@ -1024,6 +1021,29 @@ input[type="range"]::-moz-range-thumb {
   letter-spacing: 0;
   color: var(--ink-4);
   font-variant-numeric: tabular-nums;
+}
+
+.section-kicker::after,
+.cite-heading::after {
+  content: "";
+  flex: 1 1 auto;
+  min-width: 32px;
+  height: 1px;
+  /* 20 px from the name; 1 px low, so it sits on the middle of the lowercase letters */
+  margin: 2px 0 0 10px;
+  background: linear-gradient(90deg, var(--rule), rgba(0, 0, 0, 0.1) 46%, rgba(0, 0, 0, 0));
+  transform-origin: 0 50%;
+}
+
+.js .section-kicker::after,
+.js .cite-block .cite-heading::after {
+  transform: scaleX(0);
+}
+
+.js .section-kicker.in::after,
+.js .cite-block.in .cite-heading::after {
+  transform: none;
+  transition: transform 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.18s;
 }
 
 /* ~1000 px at 48 px: each sentence of a two-part title gets a line of its own on desktop */
@@ -1651,8 +1671,8 @@ input[type="range"]::-moz-range-thumb {
   flex-direction: column;
   padding: 2px 28px;
   border-radius: 0;
-  background: none;
-  border-left: 1px solid var(--line-2);
+  /* divider: a hairline that dissolves at both ends, like the chapter marks */
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0), var(--line-2) 22%, var(--line-2) 78%, rgba(0, 0, 0, 0)) 0 0 / 1px 100% no-repeat;
 }
 
 /* Reveal uses `transform` (staggered); hover lift uses the independent `translate` */
@@ -1665,7 +1685,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .kpi-grid .kpi-card:first-child {
-  border-left: 0;
+  background: none;
   padding-left: 0;
 }
 
@@ -2839,7 +2859,7 @@ input[type="range"]::-moz-range-thumb {
    Citation
    ========================================================================== */
 .cite-section {
-  padding: 0 0 112px;
+  padding: 0 0 128px;
 }
 
 .cite-card {
@@ -2857,21 +2877,25 @@ input[type="range"]::-moz-range-thumb {
   max-width: var(--max-w);
 }
 
+/* the same chapter mark as the numbered sections; its line runs up to the Copy action */
 .cite-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   gap: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
 .cite-heading {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 28px;
+  font-family: var(--font-text);
+  font-size: 17px;
   font-weight: 600;
-  line-height: 1.14;
-  letter-spacing: 0.007em;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
   color: var(--ink);
 }
 
@@ -3010,9 +3034,24 @@ input[type="range"]::-moz-range-thumb {
 /* ==========================================================================
    Footer
    ========================================================================== */
+/* The page closes the way its sections open: no grey band cut across it, just a hairline that
+   fades out at both ends. A white veil lets the gaze field (back at full strength down here)
+   settle behind the fine print instead of running under it. */
 .site-footer {
-  padding: 28px 0 34px;
-  background: var(--tile);
+  padding: 44px 0 44px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.88) 60%);
+}
+
+.site-footer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(var(--max-w), calc(100% - 48px));
+  height: 1px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.12) 16%, rgba(0, 0, 0, 0.12) 84%, rgba(0, 0, 0, 0));
+  pointer-events: none;
 }
 
 .footer-inner {
@@ -3175,7 +3214,7 @@ input[type="range"]::-moz-range-thumb {
    ========================================================================== */
 .film-section {
   position: relative;
-  padding: 0 0 128px;
+  padding: 0 0 152px;
   scroll-margin-top: var(--bar-h);
 }
 
@@ -3352,6 +3391,14 @@ input[type="range"]::-moz-range-thumb {
   pointer-events: none;
 }
 
+/* a faint full track, so the first seconds of progress read as progress, not a stray mark */
+.film-ring-track {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  opacity: 0.08;
+}
+
 .film-ring-arc {
   fill: none;
   stroke: currentColor;
@@ -3476,7 +3523,7 @@ input[type="range"]::-moz-range-thumb {
   }
 
   .kpi-grid .kpi-card:nth-child(odd) {
-    border-left: 0;
+    background: none;
     padding-left: 0;
   }
 
@@ -3508,7 +3555,7 @@ input[type="range"]::-moz-range-thumb {
 
 @media (max-width: 760px) {
   .film-section {
-    padding-bottom: 80px;
+    padding-bottom: 96px;
   }
 
   .film-shell {
@@ -3545,11 +3592,16 @@ input[type="range"]::-moz-range-thumb {
   }
 
   .section {
-    padding: 0 0 80px;
+    padding: 0 0 96px;
+    scroll-margin-top: 84px;
   }
 
-  .section:not(.hero-section) > .container::before {
-    margin-bottom: 24px;
+  .section-kicker {
+    margin-bottom: 12px;
+  }
+
+  .cite-section {
+    padding-bottom: 96px;
   }
 
   .hero-section {
@@ -3572,12 +3624,12 @@ input[type="range"]::-moz-range-thumb {
   }
 
   .kpi-grid .kpi-card {
-    border-left: 0;
+    background: none;
     padding: 22px 0;
   }
 
   .kpi-grid .kpi-card + .kpi-card {
-    border-top: 1px solid var(--line);
+    background: linear-gradient(90deg, var(--line-2), rgba(0, 0, 0, 0.07) 50%, rgba(0, 0, 0, 0)) 0 0 / 100% 1px no-repeat;
   }
 
   :root {
@@ -3725,6 +3777,12 @@ input[type="range"]::-moz-range-thumb {
 
   .seg-thumb,
   .nav-links[data-marker]::before {
+    transition: none !important;
+  }
+
+  .section-kicker::after,
+  .cite-heading::after {
+    transform: none !important;
     transition: none !important;
   }
 

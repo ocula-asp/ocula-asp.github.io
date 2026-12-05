@@ -20,14 +20,42 @@
   const prefersReduced =
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // Run `fn` once, when `el` comes within `margin` of the viewport. Used to keep
-  // below-the-fold modules (image fetches + Moser resampling) off the critical path.
+  // One-off work (a module's first build, decoding the next images, adding web fonts) waits for
+  // a moment when the page is not being scrolled, so it never costs a frame in the middle of one.
+  let lastScrollAt = -1e9;
+  window.addEventListener("scroll", () => { lastScrollAt = performance.now(); }, { passive: true });
+  function whenStill(fn, quiet, maxWait) {
+    quiet = quiet || 200;
+    const deadline = performance.now() + (maxWait || 2000);
+    (function check() {
+      const now = performance.now();
+      const left = quiet - (now - lastScrollAt);
+      if (left <= 0 || now >= deadline) fn();
+      else setTimeout(check, Math.max(40, left));
+    })();
+  }
+
+  // Run `fn` once, when `el` comes within `margin` of the viewport: at the next still moment, or
+  // straight away if a scroll carries `el` right up to the viewport first. Keeps below-the-fold
+  // modules (image fetches + Moser resampling) off the critical path and out of the scroll.
   function whenNear(el, fn, margin) {
     if (!el || !("IntersectionObserver" in window)) { fn(); return; }
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((en) => en.isIntersecting)) { io.disconnect(); fn(); }
+    let done = false;
+    const run = () => {
+      if (done) return;
+      done = true;
+      far.disconnect();
+      near.disconnect();
+      fn();
+    };
+    const far = new IntersectionObserver((entries) => {
+      if (entries.some((en) => en.isIntersecting)) { far.disconnect(); whenStill(run, 160, 2500); }
     }, { rootMargin: margin || "150% 0px 150% 0px" });
-    io.observe(el);
+    const near = new IntersectionObserver((entries) => {
+      if (entries.some((en) => en.isIntersecting)) run();
+    }, { rootMargin: "35% 0px 35% 0px" });
+    far.observe(el);
+    near.observe(el);
   }
 
   const imgCache = new Map();
@@ -140,9 +168,78 @@
       .onfinish = () => g.remove();
   }
 
-  const whenIdle = window.requestIdleCallback
-    ? (fn) => window.requestIdleCallback(fn, { timeout: 2500 })
-    : (fn) => setTimeout(fn, 1200);
+  // Background work: once the page is still, then in an idle gap (Safari has no idle callback)
+  const whenIdle = (fn) => whenStill(() => {
+    if (window.requestIdleCallback) window.requestIdleCallback(fn, { timeout: 1500 });
+    else setTimeout(fn, 60);
+  }, 300, 4000);
+
+  /* ------------------------------------------------------------------------
+     Web fonts — fetched in the background, added in one go while the page is still
+     ------------------------------------------------------------------------
+     A stylesheet of @font-face rules re-styles and re-lays out the whole page when it lands, and
+     again as each font file arrives. Loaded the usual way, that happened whenever the network
+     delivered — on a first visit, often in the middle of the first scroll (a full reflow of this
+     page is several frames). Here the files the page's text needs are loaded off to the side
+     first; the faces then join the document together at a still moment, so the page reflows
+     once, unseen. Apple devices draw the interface in SF, so Inter is never fetched there, and
+     Noto Sans Math only loads where no system math font covers its glyphs. */
+  const FONT_CSS = "https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap";
+  function announceFonts() {
+    requestAnimationFrame(() => window.dispatchEvent(new Event("ocula:fonts")));
+  }
+  (function loadWebFonts() {
+    const viaLink = () => {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = FONT_CSS;
+      link.media = "print";
+      link.onload = () => whenStill(() => { link.media = "all"; announceFonts(); }, 220, 12000);
+      document.head.appendChild(link);
+    };
+    if (!window.FontFace || !document.fonts || !document.fonts.add || !window.fetch) { viaLink(); return; }
+    const appleUI = /Mac|iPhone|iPad|iPod/.test(navigator.platform || "") || /Macintosh|iPhone|iPad/.test(navigator.userAgent || "");
+    fetch(FONT_CSS, { mode: "cors", credentials: "omit" })
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+      .then((css) => {
+        // every character the page can show: its text now, plus the captions and labels it swaps in
+        const used = new Set();
+        for (const ch of document.body.textContent + JSON.stringify(DATA || {})) used.add(ch.codePointAt(0));
+        const covers = (range) => !range || range.split(",").some((part) => {
+          const [lo, hi] = part.trim().replace(/^U\+/i, "").split("-").map((h) => parseInt(h, 16));
+          for (const cp of used) if (cp >= lo && cp <= (hi || lo)) return true;
+          return false;
+        });
+        const faces = [];
+        const loads = [];
+        css.replace(/@font-face\s*{([^}]*)}/g, (_, body) => {
+          const get = (k) => { const m = body.match(new RegExp(`${k}\\s*:\\s*([^;]+);`)); return m ? m[1].trim() : ""; };
+          const family = get("font-family").replace(/^['"]|['"]$/g, "");
+          const src = get("src");
+          if (!family || !src || (appleUI && family === "Inter")) return "";
+          const range = get("unicode-range");
+          let face;
+          try {
+            face = new FontFace(family, src, {
+              style: get("font-style") || "normal",
+              weight: get("font-weight") || "400",
+              unicodeRange: range || "U+0-10FFFF",
+              display: "swap"
+            });
+          } catch (_) { return ""; }
+          faces.push(face);
+          // math glyphs fall back to Noto only where no system math font has them: leave it lazy
+          if (family !== "Noto Sans Math" && covers(range)) loads.push(face.load().catch(() => {}));
+          return "";
+        });
+        if (!faces.length) throw new Error("no faces");
+        Promise.all(loads).then(() => whenStill(() => {
+          faces.forEach((f) => { try { document.fonts.add(f); } catch (_) {} });
+          announceFonts();
+        }, 220, 12000));
+      })
+      .catch(viaLink);
+  })();
 
   // Filled portion of range tracks (Apple-style)
   function setRangeFill(input) {
@@ -223,9 +320,15 @@
     mo.observe(container, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
     if ("ResizeObserver" in window) new ResizeObserver(place).observe(container);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
-    window.addEventListener("load", place);
+    window.addEventListener("ocula:fonts", place);
+    window.addEventListener("load", () => requestAnimationFrame(place));
     place();
     return place;
+  }
+
+  // Write text only when it changes (an unchanged write still re-lays out the line)
+  function setText(el, text) {
+    if (el && el.textContent !== text) el.textContent = text;
   }
 
   // Replay a short fade/slide when a block's content swaps
@@ -416,17 +519,12 @@
   }
 
   let navScheduled = false;
+  let lastFold = "";
   function updateNavAndFold() {
     navScheduled = false;
+    // every measurement first, then every change: the frame lays the page out once
     const scroll = Math.max(0, window.scrollY);
-    const p = Math.min(1, scroll / 210);
-    const fold = prefersReduced ? Number(scroll > 10) : p * p * (3 - 2 * p);
-    if (bar) bar.style.setProperty("--fold", fold.toFixed(3));
-
     const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-    const frac = maxScroll > 0 ? Math.min(1, scroll / maxScroll) : 0;
-    if (progressBar) progressBar.style.transform = `scaleX(${frac.toFixed(4)})`;
-
     const threshold = (bar ? bar.offsetHeight : 64) + 80;
     let activeIdx = 0;
     let reached = false; // still in the hero / film, before section 01
@@ -440,6 +538,16 @@
       activeIdx = navLinks.length - 1;
       reached = true;
     }
+
+    const p = Math.min(1, scroll / 210);
+    const fold = (prefersReduced ? Number(scroll > 10) : p * p * (3 - 2 * p)).toFixed(3);
+    // past the fold the island no longer changes: leave its styles alone
+    if (bar && fold !== lastFold) {
+      bar.style.setProperty("--fold", fold);
+      lastFold = fold;
+    }
+    const frac = maxScroll > 0 ? Math.min(1, scroll / maxScroll) : 0;
+    if (progressBar) progressBar.style.transform = `scaleX(${frac.toFixed(4)})`;
 
     if (navLinks[activeIdx] && currentLink !== navLinks[activeIdx]) {
       if (currentLink) currentLink.removeAttribute("aria-current");
@@ -476,7 +584,7 @@
 
   window.addEventListener("scroll", scheduleNav, { passive: true });
   window.addEventListener("resize", () => { positionMarker(true); scheduleNav(); });
-  window.addEventListener("load", () => { positionMarker(true); updateNavAndFold(); });
+  window.addEventListener("load", () => requestAnimationFrame(() => { positionMarker(true); updateNavAndFold(); }));
   updateNavAndFold();
 
   // Rows that scroll sideways (phones) fade out at whichever edge still has more to show
@@ -508,6 +616,7 @@
       update(el);
     });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => rows.forEach(update));
+    window.addEventListener("ocula:fonts", () => rows.forEach(update));
   })();
 
   /* ========================================================================
@@ -534,9 +643,11 @@
       const atBottom = window.scrollY + vh >= docH - 28;
       const HYSTERESIS = 140;
 
+      // measure every element before changing any (a class flip between reads would force a restyle)
+      const rects = rvBodyEls.map((el) => el.getBoundingClientRect());
       for (let i = 0; i < rvBodyEls.length; i++) {
         const el = rvBodyEls[i];
-        const rect = el.getBoundingClientRect();
+        const rect = rects[i];
         const inView =
           (rect.top < vh * 0.92 && rect.bottom > vh * 0.06) ||
           (atBottom && rect.top < vh);
@@ -566,7 +677,7 @@
 
     window.addEventListener("scroll", scheduleReveals, { passive: true });
     window.addEventListener("resize", scheduleReveals);
-    window.addEventListener("load", updateMagneticReveals);
+    window.addEventListener("load", scheduleReveals);
     updateMagneticReveals();
   }
 
@@ -607,7 +718,12 @@
       }
     }
 
-    window.addEventListener("scroll", checkKpiHysteresis, { passive: true });
+    let kpiQueued = false;
+    window.addEventListener("scroll", () => {
+      if (kpiQueued) return;
+      kpiQueued = true;
+      requestAnimationFrame(() => { kpiQueued = false; checkKpiHysteresis(); });
+    }, { passive: true });
     checkKpiHysteresis();
   }
 
@@ -654,10 +770,10 @@
     const lerp = lerpFactor(0.17, scaleLastT ? now - scaleLastT : 1000 / 60);
     scaleLastT = now;
 
+    const rects = scaleStates.map((s) => s.el.getBoundingClientRect());
     for (let i = 0; i < scaleStates.length; i++) {
       const s = scaleStates[i];
-      const rect = s.el.getBoundingClientRect();
-      const tgt = computeStageTarget(rect, vh);
+      const tgt = computeStageTarget(rects[i], vh);
 
       if (!s.initialized) {
         s.sc = tgt.sc;
@@ -682,13 +798,11 @@
         s.op = tgt.op;
       }
 
-      if (s.sc >= 0.9992 && Math.abs(s.ty) <= 0.12 && s.op >= 0.996) {
-        s.el.style.transform = "none";
-        s.el.style.opacity = "1";
-      } else {
-        s.el.style.transform = `translate3d(0, ${s.ty.toFixed(2)}px, 0) scale(${s.sc.toFixed(4)})`;
-        s.el.style.opacity = s.op.toFixed(3);
-      }
+      const settled = s.sc >= 0.9992 && Math.abs(s.ty) <= 0.12 && s.op >= 0.996;
+      const tf = settled ? "none" : `translate3d(0, ${s.ty.toFixed(2)}px, 0) scale(${s.sc.toFixed(4)})`;
+      const op = settled ? "1" : s.op.toFixed(3);
+      if (tf !== s.tf) { s.el.style.transform = tf; s.tf = tf; }
+      if (op !== s.opS) { s.el.style.opacity = op; s.opS = op; }
     }
 
     if (needsMore) scaleRafId = requestAnimationFrame(stepScrollScales);
@@ -1369,10 +1483,10 @@
       );
 
       const mult = grid.peakLinear.toFixed(2);
-      if (coordPill) coordPill.textContent = `(${curGaze[0].toFixed(2)}, ${curGaze[1].toFixed(2)})`;
-      if (densityPill) densityPill.textContent = `${mult}× linear density`;
-      if (roiAlphaBadge) roiAlphaBadge.textContent = `α ${alpha.toFixed(2)}`;
-      if (roiDensBadge) roiDensBadge.textContent = `${mult}× linear density`;
+      setText(coordPill, `(${curGaze[0].toFixed(2)}, ${curGaze[1].toFixed(2)})`);
+      setText(densityPill, `${mult}× linear density`);
+      setText(roiAlphaBadge, `α ${alpha.toFixed(2)}`);
+      setText(roiDensBadge, `${mult}× linear density`);
     }
 
     function updateFromPointer(e) {
@@ -1398,8 +1512,8 @@
 
     function setAlpha(val) {
       alpha = Number(val);
-      alphaSlider.value = String(alpha);
-      alphaVal.textContent = alpha.toFixed(2);
+      if (alphaSlider.value !== String(alpha)) alphaSlider.value = String(alpha);
+      setText(alphaVal, alpha.toFixed(2));
       setRangeFill(alphaSlider);
       presetChips.forEach((c) => {
         const on = Math.abs(Number(c.dataset.alpha) - alpha) < 0.015;
@@ -1412,7 +1526,8 @@
     alphaSlider.addEventListener("input", () => { userTouchedPg = true; setAlpha(alphaSlider.value); drawAll(); });
     presetChips.forEach((c) => c.addEventListener("click", () => { userTouchedPg = true; setAlpha(c.dataset.alpha); drawAll(); }));
 
-    // Welcome foveation morph on first discovery
+    // Welcome foveation morph on first discovery (advanced by tickPg)
+    let morph = null;
     const pgShell = document.getElementById("playground-shell");
     srcCanvas.addEventListener("pointerdown", () => { userTouchedPg = true; });
     srcCanvas.addEventListener("pointermove", () => { userTouchedPg = true; });
@@ -1423,33 +1538,35 @@
         if (entries[0].isIntersecting) {
           pgIO.disconnect();
           if (userTouchedPg) return;
-          const t0 = performance.now();
-          const dur = 1050;
           curGaze = [0.50, 0.50];
           tgtGaze = DATA.playgroundScenes[sceneKey].defaultGaze.slice();
-          function morphStep(now) {
-            if (userTouchedPg) return;
-            const p = Math.min(1, (now - t0) / dur);
-            const e = 1 - Math.pow(1 - p, 3);
-            setAlpha((0.43 * e).toFixed(2));
-            drawAll();
-            if (p < 1) requestAnimationFrame(morphStep);
-            else { setAlpha(0.43); drawAll(); }
-          }
-          requestAnimationFrame(morphStep);
+          morph = { t0: performance.now(), dur: 1050 };
         }
       }, { threshold: 0.25 });
       pgIO.observe(pgShell);
     }
 
-    function tickPg() {
+    // The welcome morph and the gaze glide share this one loop, so a frame draws once
+    function tickPg(now) {
+      let dirty = false;
+      if (morph) {
+        if (userTouchedPg) morph = null;
+        else {
+          if (!curPix) morph.t0 = now; // the morph starts with the first frame it can draw
+          const p = Math.max(0, Math.min(1, (now - morph.t0) / morph.dur));
+          setAlpha((0.43 * (1 - Math.pow(1 - p, 3))).toFixed(2));
+          if (p >= 1) { morph = null; setAlpha(0.43); }
+          dirty = true;
+        }
+      }
       const dx = tgtGaze[0] - curGaze[0];
       const dy = tgtGaze[1] - curGaze[1];
       if (Math.abs(dx) > 0.0005 || Math.abs(dy) > 0.0005) {
         curGaze[0] += dx * 0.22;
         curGaze[1] += dy * 0.22;
-        drawAll();
+        dirty = true;
       }
+      if (dirty) drawAll();
       requestAnimationFrame(tickPg);
     }
 
@@ -1914,6 +2031,7 @@
         }
         // web fonts arrive in batches as sections scroll in; each batch can re-wrap the texts
         if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", reserveCaption);
+        window.addEventListener("ocula:fonts", reserveCaption);
       }
 
       attachSegThumb(document.getElementById("loop-step-tabs"), ".loop-pill");
@@ -2059,10 +2177,18 @@
         setRangeFill(rangeInput);
       }
       frameImgs = imgs;
-      framePix = imgs.map((im) => MOSER.getSourcePixels(im, 440, 330));
+      // pixel buffers are read back one frame at a time: the first one now, the rest when the page
+      // is idle (all five at once cost a long frame whenever a clip finished loading mid-scroll)
+      framePix = [];
       lastKey = "";
       renderTraj();
       if (dualStage) dualStage.classList.add("is-ready");
+      whenIdle(() => { if (frameImgs === imgs) imgs.forEach((_, i) => pixAt(i)); });
+    }
+
+    function pixAt(i) {
+      if (!framePix[i]) framePix[i] = MOSER.getSourcePixels(frameImgs[i], 440, 330);
+      return framePix[i];
     }
 
     // Chip pair drawn on a crop (mirrors the DOM .roi-chip badges in section 02).
@@ -2119,7 +2245,7 @@
         fn();
         encCtx.restore();
       };
-      paint(x1, y1, () => MOSER.drawFoveatedResampledRegion(encCtx, framePix[idx], box, box, grid, ENC_W, ENC_H, roiBox));
+      paint(x1, y1, () => MOSER.drawFoveatedResampledRegion(encCtx, pixAt(idx), box, box, grid, ENC_W, ENC_H, roiBox));
       paint(x2, y2, () => MOSER.drawUniformResampledRegion(encCtx, frameImgs[idx], box, box, ENC_W, ENC_H, roiBox));
 
       // Rims: Ocula carries the accent, Uniform a quiet hairline
@@ -2813,7 +2939,12 @@
         });
       }
 
-      window.addEventListener("scroll", checkChartsHysteresis, { passive: true });
+      let chartsQueued = false;
+      window.addEventListener("scroll", () => {
+        if (chartsQueued) return;
+        chartsQueued = true;
+        requestAnimationFrame(() => { chartsQueued = false; checkChartsHysteresis(); });
+      }, { passive: true });
       checkChartsHysteresis();
     }
   })();
