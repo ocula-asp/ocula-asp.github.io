@@ -222,8 +222,16 @@ main,
   color: var(--blue-deep);
 }
 
+/* A card's headline saving: a soft green capsule centred on the title's first line (28px on
+   its 30px line), the way the model switch sits in the accuracy card's header. On a card too
+   narrow to hold both, it wraps under the subtitle as a tag. The 7% tint keeps the text at AA. */
 .stat-note {
-  font-size: 14px;
+  margin-top: 1px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(45, 118, 94, 0.07);
+  font-size: 13px;
+  line-height: 18px;
   font-weight: 600;
   letter-spacing: -0.005em;
   color: var(--pos);
@@ -2810,6 +2818,25 @@ input[type="range"]::-moz-range-thumb {
 
 .ems-v.muted {
   color: var(--ink-4);
+}
+
+/* Two cards side by side on a mid-width screen leave each tile too narrow for label and value
+   on one line: stack them there too (as on phones) instead of cutting the label short. A label
+   still wider than its tile (the narrowest phones) wraps inside it rather than running out. */
+.efficiency-mini-stats {
+  container-type: inline-size;
+}
+
+@container (max-width: 429px) {
+  .ems-box {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .ems-k {
+    white-space: normal;
+  }
 }
 
 .budget-slider-controls {

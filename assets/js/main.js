@@ -2579,9 +2579,13 @@
     });
 
     function growBars(wrap, sel, attrs) {
-      const land = () => wrap.querySelectorAll(sel).forEach((el) => {
-        attrs.forEach((a) => el.setAttribute(a, el.dataset[a]));
-      });
+      const land = () => {
+        wrap.querySelectorAll(sel).forEach((el) => {
+          attrs.forEach((a) => el.setAttribute(a, el.dataset[a]));
+        });
+        // values that wait for their bars fade in on their own delays
+        wrap.querySelectorAll(".ch-val-intro").forEach((el) => { el.style.opacity = "1"; });
+      };
       // reduced motion: bars are drawn at their final size before the first paint
       if (prefersReduced) land();
       else requestAnimationFrame(() => requestAnimationFrame(land));
@@ -2609,6 +2613,8 @@
     }
     const morphEase = bezier(0.22, 1, 0.36, 1);
     const fmtSigned = (d, dec) => (d > 0 ? `+${d.toFixed(dec)}` : d < 0 ? `−${Math.abs(d).toFixed(dec)}` : (0).toFixed(dec));
+    // rough tabular width of a value label, enough to decide whether it fits inside its bar
+    const valW = (s, size) => [...s].reduce((w, ch) => w + (ch === "." ? 0.3 : 0.62) * size, 0);
 
     // Counts every `[data-to]` text in `root` from `data-from` to `data-to` over one morph
     function countTexts(root, store) {
@@ -2757,9 +2763,6 @@
           denseSvg += `<line x1="${refX}" y1="${y0}" x2="${refX}" y2="${y1}" stroke="#aeaeb2" stroke-width="1.25" stroke-dasharray="3 4" stroke-linecap="round"/>`;
         }
       }
-
-      // rough tabular width of a value label, enough to decide whether it fits inside its bar
-      const valW = (s, size) => [...s].reduce((w, ch) => w + (ch === "." ? 0.3 : 0.62) * size, 0);
 
       function row(r, yy, h) {
         const isOurs = r.group === "ours";
@@ -2921,37 +2924,70 @@
       }).observe(benchSvgWrap);
     }
 
-    // Same row grammar as the accuracy chart: Ocula pinned and tinted, names left, a patch column
+    // Same row grammar as the accuracy chart: Ocula pinned and tinted, names left, a patch column,
+    // and each value inside the end of its bar. Drawn at the card's own width, so its type keeps
+    // the size of the accuracy chart's instead of scaling with the card.
+    let effDrawnW = 0;
     function renderEfficiencyChart(animate) {
       if (!effSvgWrap) return;
       const order = ["ours", "uniform", "pruning", "dense"];
       const names = { ours: "Ocula (Ours)", uniform: "Uniform", pruning: "Token pruning", dense: "Dense Uniform" };
       const rows = order.map((t) => DATA.efficiency.find((d) => d.type === t)).filter(Boolean);
-      const W = Math.max(300, Math.min(446, Math.round(effSvgWrap.clientWidth || 446)));
-      const PX = 0;
-      const colP = W < 420 ? 112 : 136, x0 = W < 420 ? 150 : 182, x1 = W - 64;
+      const W = Math.max(300, Math.round(effSvgWrap.clientWidth || 438));
+      effDrawnW = W;
+      const narrow = W < 420;
+      const nameX = narrow ? 8 : 12;
+      const pNumR = narrow ? 128 : 160;    // right edge of the patch counts
+      const x0 = narrow ? 140 : 182;
+      const x1 = W - nameX;                // the longest bar stops as far from the edge as the names
+      const fs = narrow ? 12.5 : 13;
       const top = 26, rowH = 40;
-      const maxG = 240;
+      const maxG = Math.max(...rows.map((d) => d.gflops));
       const H = top + rows.length * rowH + 4;
+      const fade = animate && !prefersReduced;
 
       let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Visual GFLOPs per frame pair">`;
-      svg += `<text class="ch-t" x="${colP + 24}" y="${top - 12}" text-anchor="end" font-size="11" font-weight="600" fill="${C.ink4}">Patches</text>`;
+      svg += `<text class="ch-t" x="${pNumR}" y="${top - 12}" text-anchor="end" font-size="11" font-weight="600" fill="${C.ink4}">Patches</text>`;
       svg += `<text class="ch-t" x="${x0}" y="${top - 12}" font-size="11" font-weight="600" fill="${C.ink4}">GFLOPs per frame pair</text>`;
       rows.forEach((d, idx) => {
         const y = top + idx * rowH;
         const mid = y + rowH / 2;
         const isOurs = d.type === "ours";
-        const bw = (d.gflops / maxG) * (x1 - x0);
-        const barH = isOurs ? 22 : 18;
-        if (isOurs) svg += `<rect x="${PX}" y="${y}" width="${W - 2 * PX}" height="${rowH}" rx="11" fill="rgba(44,110,226,0.065)"/>`;
-        svg += `<text class="ch-t" x="${PX + 12}" y="${mid + 4.5}" font-size="13" font-weight="${isOurs ? 600 : 500}" fill="${isOurs ? C.ink : C.ink2}">${names[d.type]}</text>`;
-        svg += `<text class="ch-n" x="${colP + 24}" y="${mid + 4}" text-anchor="end" font-size="12" font-weight="${isOurs ? 600 : 500}" fill="${isOurs ? C.oursInk : C.ink3}">${d.patches}</text>`;
-        svg += `<rect class="eff-bar" x="${x0}" y="${mid - barH / 2}" width="${animate ? 0 : bw.toFixed(1)}" data-width="${bw.toFixed(1)}" height="${barH}" rx="${barH / 2 - 3}" fill="${isOurs ? C.ours : C.pruning}" style="transition: width 820ms ${EASE} ${idx * 70}ms"/>`;
-        svg += `<text class="ch-n" x="${x0 + bw + 10}" y="${mid + 4.5}" font-size="13" font-weight="${isOurs ? 700 : 500}" fill="${isOurs ? C.oursInk : C.ink}">${d.gflops.toFixed(1)}</text>`;
+        const bw = Math.max(4, (d.gflops / maxG) * (x1 - x0));
+        const barH = narrow ? (isOurs ? 22 : 18) : (isOurs ? 24 : 20);
+        const delay = idx * 70;
+        if (isOurs) svg += `<rect x="0" y="${y}" width="${W}" height="${rowH}" rx="11" fill="rgba(44,110,226,0.065)"/>`;
+        svg += `<text class="ch-t" x="${nameX}" y="${mid + 4.5}" font-size="${fs}" font-weight="${isOurs ? 600 : 500}" fill="${isOurs ? C.ink : C.ink2}">${names[d.type]}</text>`;
+        svg += `<text class="ch-n" x="${pNumR}" y="${mid + 4}" text-anchor="end" font-size="${narrow ? 11.5 : 12}" font-weight="${isOurs ? 600 : 500}" fill="${isOurs ? C.oursInk : C.ink3}">${d.patches}</text>`;
+        svg += `<rect class="eff-bar" x="${x0}" y="${mid - barH / 2}" width="${animate ? 0 : bw.toFixed(1)}" data-width="${bw.toFixed(1)}" height="${barH}" rx="${barH / 2 - 3}" fill="${isOurs ? C.ours : C.pruning}" style="transition: width 820ms ${EASE} ${delay}ms"/>`;
+        // As in the accuracy chart the value sits inside the bar end: white on Ocula, ink on grey.
+        // A bar too short to hold it (only on the narrowest phones) puts it just past the end.
+        // On a grow-in, values fade in as their bars land.
+        const txt = d.gflops.toFixed(1);
+        const vfs = narrow ? (isOurs ? 11.5 : 11) : (isOurs ? 13 : 12);
+        const pad = narrow ? 6 : 9;
+        const labelIn = bw >= valW(txt, vfs) + 2 * pad;
+        const vx = labelIn ? x0 + bw - pad : x0 + bw + 6;
+        const vCls = (labelIn ? "" : isOurs ? " ch-halo-ours" : " ch-halo") + (fade ? " ch-val-intro" : "");
+        const vStyle = fade ? ` style="opacity:0;transition:opacity 300ms ease ${delay + 480}ms"` : "";
+        const vFill = labelIn ? (isOurs ? "#ffffff" : C.ink) : (isOurs ? C.oursInk : C.ink);
+        svg += `<text class="ch-n${vCls}" x="${vx.toFixed(1)}" y="${(mid + vfs * 0.36).toFixed(1)}"${labelIn ? ' text-anchor="end"' : ""} font-size="${vfs}" font-weight="${isOurs ? 700 : 600}" fill="${vFill}"${vStyle}>${txt}</text>`;
       });
       svg += `</svg>`;
       effSvgWrap.innerHTML = svg;
       if (animate) growBars(effSvgWrap, ".eff-bar", ["width"]);
+    }
+
+    // A new card width (a window resize, a phone turning) redraws the chart at that width
+    if (effSvgWrap && "ResizeObserver" in window) {
+      let effRzT = 0;
+      new ResizeObserver(() => {
+        clearTimeout(effRzT);
+        effRzT = setTimeout(() => {
+          const w = Math.round(effSvgWrap.clientWidth);
+          if (w && Math.max(300, w) !== effDrawnW) renderEfficiencyChart(false);
+        }, 120);
+      }).observe(effSvgWrap);
     }
 
     let activeBudgetIdx = 1;

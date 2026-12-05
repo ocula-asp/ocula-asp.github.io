@@ -80,7 +80,7 @@
        Inter carries its optical-size axis, so where it stands in for SF its headlines take the
        tighter Display cut automatically, as SF Pro Display does on Apple devices. -->
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap" /></noscript>
-  <link rel="stylesheet" href="assets/css/style.css?v=20261205d" />
+  <link rel="stylesheet" href="assets/css/style.css?v=20261205e" />
   <!-- Figure 1 waits for all of these; let the preload scanner fetch them before main.js runs -->
   <link rel="preload" as="image" href="assets/img/teaser/ocula_pano.jpg" fetchpriority="high" />
   <link rel="preload" as="image" href="assets/img/teaser/human_fovea.jpg" fetchpriority="high" />
@@ -1044,14 +1044,14 @@
                 <h3 class="chart-title">Visual compute &amp; latency</h3>
                 <p class="chart-subtitle">RTX 4090 · bfloat16 · batch size 1</p>
               </div>
-              <span class="stat-note">75.5% fewer FLOPs</span>
+              <span class="stat-note" title="75.5% fewer visual FLOPs than the 256-patch methods">&minus;75.5% FLOPs</span>
             </div>
 
             <div class="svg-chart-wrap" id="efficiency-svg-container"></div>
 
             <div class="efficiency-mini-stats">
               <div class="ems-box">
-                <span class="ems-k">Vision · once / clip</span>
+                <span class="ems-k">Vision · once&nbsp;/&nbsp;clip</span>
                 <span class="ems-v">17.9 ms</span>
               </div>
               <div class="ems-box">
@@ -1059,11 +1059,11 @@
                 <span class="ems-v">0.9 ms</span>
               </div>
               <div class="ems-box">
-                <span class="ems-k">Answer · 1× tokens</span>
+                <span class="ems-k">Answer · 1×&nbsp;tokens</span>
                 <span class="ems-v">141 ms</span>
               </div>
               <div class="ems-box">
-                <span class="ems-k">Answer · dense 4×</span>
+                <span class="ems-k">Answer · dense&nbsp;4×</span>
                 <span class="ems-v muted">355 ms</span>
               </div>
             </div>
@@ -1164,6 +1164,6 @@
   <script src="assets/js/data.js?v=20261205d"></script>
   <script src="assets/js/moser.js?v=20261203e"></script>
   <script src="assets/js/particles.js?v=20261205d"></script>
-  <script src="assets/js/main.js?v=20261205d"></script>
+  <script src="assets/js/main.js?v=20261205e"></script>
 </body>
 </html>
