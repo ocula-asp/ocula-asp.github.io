@@ -236,6 +236,47 @@
     el.classList.add("swap");
   }
 
+  // Run `mutate`, then ease `el` from the height it had to the height its new content needs,
+  // so a swap never jolts the page below it. The block clips while it moves, so taller text is
+  // unveiled rather than spilling over what follows; a swap mid-glide starts from where it is.
+  const HEIGHT_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+  // layout height in CSS px (unlike getBoundingClientRect, untouched by a scaling ancestor)
+  const layoutHeight = (el) => parseFloat(getComputedStyle(el).height) || el.offsetHeight;
+  function morphHeight(el, mutate, dur) {
+    if (!el || prefersReduced || !el.animate || !el.offsetParent) { mutate(); return; }
+    const h0 = layoutHeight(el);
+    if (el._hAnim) {
+      const running = el._hAnim;
+      el._hAnim = null;
+      running.cancel();
+    }
+    mutate();
+    glideHeight(el, h0, layoutHeight(el), dur || 480);
+  }
+  function glideHeight(el, from, to, dur) {
+    if (Math.abs(to - from) < 1) {
+      el.style.overflow = "";
+      return;
+    }
+    el.style.overflow = "hidden";
+    el.style.overflow = "clip"; // kept only where supported: clips without making a scroll box
+    const anim = el.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: dur, easing: HEIGHT_EASE, fill: "forwards" });
+    el._hAnim = anim;
+    anim.onfinish = () => {
+      if (el._hAnim !== anim) return;
+      el._hAnim = null;
+      anim.cancel(); // release the held height before this frame paints...
+      // ...and if the content changed mid-glide (a late web font, an image), follow it there
+      glideHeight(el, to, layoutHeight(el), 280);
+    };
+  }
+
+  // Per-frame smoothing that feels the same at 60, 120 or 144 Hz: `rate` is the share of the
+  // remaining distance covered per 60 Hz frame, rescaled to the frame time actually elapsed.
+  function lerpFactor(rate, dtMs) {
+    return 1 - Math.pow(1 - rate, Math.min(4, Math.max(0.25, dtMs / (1000 / 60))));
+  }
+
   /* ========================================================================
      0. Scroll-Morphing Island Masthead (--fold + Sliding Nav Marker)
      ======================================================================== */
@@ -580,6 +621,7 @@
     initialized: false
   }));
   let scaleRafId = null;
+  let scaleLastT = 0;
 
   function computeStageTarget(rect, vh) {
     const fromBottom = Math.max(0, Math.min(1, (vh - rect.top) / (vh * 0.44)));
@@ -595,7 +637,7 @@
     };
   }
 
-  function stepScrollScales() {
+  function stepScrollScales(ts) {
     scaleRafId = null;
     if (prefersReduced) {
       scaleStates.forEach((s) => {
@@ -607,7 +649,10 @@
 
     const vh = window.innerHeight || 900;
     let needsMore = false;
-    const lerp = 0.17;
+    // a fresh glide starts with one nominal frame; later frames use the real frame time
+    const now = typeof ts === "number" ? ts : performance.now();
+    const lerp = lerpFactor(0.17, scaleLastT ? now - scaleLastT : 1000 / 60);
+    scaleLastT = now;
 
     for (let i = 0; i < scaleStates.length; i++) {
       const s = scaleStates[i];
@@ -647,6 +692,7 @@
     }
 
     if (needsMore) scaleRafId = requestAnimationFrame(stepScrollScales);
+    else scaleLastT = 0;
   }
 
   function scheduleScalePaint() {
@@ -1840,6 +1886,36 @@
         wake();
       }));
 
+      // The caption changes by itself every few seconds: hold the height of the tallest of its
+      // four texts at the current width, so the card (and the page below) never shifts while
+      // the loop plays. Re-measured when the width changes or the web fonts arrive.
+      if (captionBar && DATA.loopSteps && DATA.loopSteps.length) {
+        let reservedW = 0;
+        const reserveCaption = () => {
+          const w = captionBar.clientWidth;
+          if (!w) return;
+          reservedW = w;
+          const probe = document.createElement("div");
+          probe.className = "diagram-caption-bar";
+          probe.setAttribute("aria-hidden", "true");
+          probe.style.cssText = `position:absolute;left:0;top:0;width:${w}px;margin:0;visibility:hidden;pointer-events:none;`;
+          captionBar.parentNode.appendChild(probe);
+          let tallest = 0;
+          DATA.loopSteps.forEach((s) => {
+            probe.innerHTML = `<p>${s.html.replace(/\s*—/g, "⁠—")}</p>`;
+            tallest = Math.max(tallest, layoutHeight(probe));
+          });
+          probe.remove();
+          captionBar.style.minHeight = `${Math.ceil(tallest)}px`;
+        };
+        reserveCaption();
+        if ("ResizeObserver" in window) {
+          new ResizeObserver(() => { if (captionBar.clientWidth !== reservedW) reserveCaption(); }).observe(captionBar);
+        }
+        // web fonts arrive in batches as sections scroll in; each batch can re-wrap the texts
+        if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", reserveCaption);
+      }
+
       attachSegThumb(document.getElementById("loop-step-tabs"), ".loop-pill");
       loadClip(0);
       T = prefersReduced ? actPose(0) : 0;
@@ -1850,6 +1926,7 @@
     attachSegThumb(document.querySelector(".method-tab-list"), ".method-tab");
     const mTabs = Array.from(document.querySelectorAll(".method-tab"));
     const mPanels = document.querySelectorAll(".method-panel");
+    const mPanelWrap = document.querySelector(".method-tab-panels");
     function selectMethodTab(tab) {
       const key = tab.dataset.methodTab;
       mTabs.forEach((t) => {
@@ -1857,7 +1934,10 @@
         t.setAttribute("aria-selected", String(t === tab));
         t.tabIndex = t === tab ? 0 : -1;
       });
-      mPanels.forEach((p) => p.classList.toggle("active", p.dataset.methodPanel === key));
+      // panels differ in height by up to a few lines: the card glides between them
+      morphHeight(mPanelWrap, () => {
+        mPanels.forEach((p) => p.classList.toggle("active", p.dataset.methodPanel === key));
+      });
     }
     mTabs.forEach((tab, i) => {
       tab.addEventListener("click", () => selectMethodTab(tab));
@@ -1922,10 +2002,14 @@
     }
 
     function setCaption(seq) {
+      // a longer description eases the card open instead of pushing the page down at once
+      morphHeight(captionBox, () => fillCaption(seq));
+      pulseSwap(captionBox);
+    }
+    function fillCaption(seq) {
       if (tagEl) tagEl.textContent = `${seq.tag.replace(/[.\s]+$/, "")}.`;
       // word joiner keeps an em dash from starting a line
       if (descEl) descEl.textContent = seq.description.replace(/\s*—/g, "\u2060—");
-      pulseSwap(captionBox);
     }
 
     // The pill answers at once; the clip itself (frames, gaze path and caption) switches whole
@@ -2621,7 +2705,8 @@
       activeBudgetIdx = bIdx;
       budPills.forEach((p) => p.classList.toggle("active", Number(p.dataset.bidx) === bIdx));
       const setting = DATA.budgetSettings[bIdx];
-      setTextSoft(budTakeaway, (el) => {
+      // where this card stands alone (single column), its height follows the takeaway smoothly
+      const fillTakeaway = () => setTextSoft(budTakeaway, (el) => {
         el.textContent = "";
         if (setting.lead) {
           const b = document.createElement("strong");
@@ -2630,6 +2715,8 @@
         }
         el.append(setting.takeaway);
       }, !!from);
+      if (from) morphHeight(budTakeaway, fillTakeaway, 560);
+      else fillTakeaway();
 
       const W = 540, H = 232;
       const padL = 32, padR = 8, padT = 30, padB = 32;
@@ -2982,6 +3069,7 @@
     /* ---------- scroll-linked growth ---------- */
     let sCur = null;
     let sRaf = 0;
+    let sLastT = 0;
     const targetScale = () => {
       const vh = window.innerHeight || 900;
       const r = stage.getBoundingClientRect(); // stage itself is never transformed
@@ -2993,15 +3081,19 @@
       const e = p * p * (3 - 2 * p); // smoothstep
       return s0 + (1 - s0) * e;
     };
-    const stepScale = () => {
+    const stepScale = (ts) => {
       sRaf = 0;
+      const now = typeof ts === "number" ? ts : performance.now();
+      const k = lerpFactor(0.2, sLastT ? now - sLastT : 1000 / 60);
+      sLastT = now;
       const tgt = targetScale();
-      sCur = sCur == null ? tgt : sCur + (tgt - sCur) * 0.2;
+      sCur = sCur == null ? tgt : sCur + (tgt - sCur) * k;
       if (Math.abs(tgt - sCur) < 0.0005) sCur = tgt;
       shell.style.setProperty("--film-s", sCur.toFixed(4));
       const moving = sCur !== tgt;
       shell.classList.toggle("is-scrolling", moving);
       if (moving) sRaf = requestAnimationFrame(stepScale);
+      else sLastT = 0;
     };
     const kickScale = () => { if (!sRaf) sRaf = requestAnimationFrame(stepScale); };
     if (!prefersReduced) {

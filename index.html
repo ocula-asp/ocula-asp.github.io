@@ -74,10 +74,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <!-- Web fonts load without blocking first paint: the stacks start with system fonts
-       (SF on Apple devices), so the page renders immediately and swaps in when ready. -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap" media="print" onload="this.media='all'" />
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap" /></noscript>
-  <link rel="stylesheet" href="assets/css/style.css?v=20261204d" />
+       (SF on Apple devices), so the page renders immediately and swaps in when ready.
+       Inter carries its optical-size axis, so where it stands in for SF its headlines
+       take the tighter Display cut automatically, as SF Pro Display does on Apple devices. -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&family=Noto+Sans+Math&display=swap" /></noscript>
+  <link rel="stylesheet" href="assets/css/style.css?v=20261204f" />
   <!-- Figure 1 waits for all of these; let the preload scanner fetch them before main.js runs -->
   <link rel="preload" as="image" href="assets/img/teaser/ocula_pano.jpg" fetchpriority="high" />
   <link rel="preload" as="image" href="assets/img/teaser/human_fovea.jpg" fetchpriority="high" />
@@ -1161,6 +1163,6 @@
   <script src="assets/js/data.js?v=20261203e"></script>
   <script src="assets/js/moser.js?v=20261203e"></script>
   <script src="assets/js/particles.js?v=20261203e"></script>
-  <script src="assets/js/main.js?v=20261204d"></script>
+  <script src="assets/js/main.js?v=20261204f"></script>
 </body>
 </html>
