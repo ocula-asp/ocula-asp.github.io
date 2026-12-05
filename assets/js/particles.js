@@ -451,8 +451,9 @@
 
   }
 
-  // When nothing is happening (no pointer input, no saccade in flight, no scroll)
-  // the field only breathes by a fraction of a pixel, so it is drawn at ~30 fps.
+  // When nothing is happening (no pointer input, no saccade in flight, no scroll) the field
+  // only breathes by a fraction of a pixel per frame, so it is drawn at ~15 fps: every redraw
+  // of this full-screen canvas makes the browser recomposite the whole viewport.
   let lastDrawAt = 0;
   function isCalm(now) {
     return (
@@ -470,11 +471,16 @@
     rafId = null;
     if (paused) return;
     rafId = requestAnimationFrame(tick);
+    const since = now - lastDrawAt;
+    // The springs below advance once per drawn frame and are tuned for 60 Hz, so 120 Hz+
+    // screens draw every other frame: the same motion, at half the cost.
+    if (since < 10) return;
+    if (since < 64 && isCalm(now)) return;
     // The canvas is fixed, so a scroll does not move it. Outside the hero (where the fog follows
     // the title up the screen) it is redrawn at ~30 fps while the page scrolls, which leaves the
     // frame to the content: this full-screen, full-resolution redraw is the heaviest paint per frame.
     const scrolling = now - lastScrollAt < 400 && !(heroMode && fogRect);
-    if (now - lastDrawAt < 30 && (scrolling || isCalm(now))) return;
+    if (since < 30 && scrolling) return;
     lastDrawAt = now;
     frame(now);
   }

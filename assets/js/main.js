@@ -380,6 +380,11 @@
     return 1 - Math.pow(1 - rate, Math.min(4, Math.max(0.25, dtMs / (1000 / 60))));
   }
 
+  // The canvas and SVG scenes below repaint at most ~60 times a second: their easing advances once
+  // per painted frame and is tuned for 60 Hz, so a 120 Hz+ screen skips every other frame and shows
+  // the same motion at half the cost (a 60 Hz frame is 16.7 ms, comfortably above this floor).
+  const MIN_FRAME_MS = 10;
+
   /* ========================================================================
      0. Scroll-Morphing Island Masthead (--fold + Sliding Nav Marker)
      ======================================================================== */
@@ -892,9 +897,11 @@
       lastPointerAt = performance.now();
     }, { passive: true });
 
+    let lastEyeAt = 0;
     function tickEye(now) {
       requestAnimationFrame(tickEye);
-      if (!visible || document.hidden) return;
+      if (!visible || document.hidden || now - lastEyeAt < MIN_FRAME_MS) return;
+      lastEyeAt = now;
 
       if (now - lastPointerAt > 3200) {
         const phase = now * 0.00055;
@@ -1049,57 +1056,139 @@
       ctx.restore();
     }
 
+    /* Most of Figure 1 never moves (the photos, the ~300 retinal dots, the curves, the reticles and
+       the shadowed labels), yet both canvases are redrawn every frame while they are on screen. So
+       the still parts are drawn once into offscreen layers, again only when what they show changes,
+       and each frame stacks those layers around the few marks that animate: the pulse and landing
+       ring on the left, the breathing future frame and marching dashes on the right. The stack keeps
+       the original paint order, so the figure looks exactly as it did when everything was redrawn.
+       And since nothing else moves, once a canvas has been painted whole, each later frame repaints
+       only the rectangle those marks move in. */
+    function makeLayer() {
+      const c = document.createElement("canvas");
+      return { c, ctx: c.getContext("2d"), key: "" };
+    }
+    // true when the layer has to be redrawn for `key`: it is then sized and cleared
+    function staleLayer(L, w, h, key) {
+      if (L.key === key) return false;
+      L.key = key;
+      if (L.c.width !== w || L.c.height !== h) {
+        L.c.width = w;
+        L.c.height = h;
+      } else {
+        L.ctx.clearRect(0, 0, w, h);
+      }
+      return true;
+    }
+    // Copy a layer onto the canvas: all of it, or only the rectangle R (whole pixels: nothing is resampled)
+    function blit(ctx, L, R) {
+      if (R) ctx.drawImage(L.c, R.x, R.y, R.w, R.h, R.x, R.y, R.w, R.h);
+      else ctx.drawImage(L.c, 0, 0);
+    }
+    // Whole-pixel rectangle around the points (x, y, x, y, ...), grown by pad and kept on the canvas
+    function rectAround(w, h, pad, ...xy) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let i = 0; i < xy.length; i += 2) {
+        x0 = Math.min(x0, xy[i]); x1 = Math.max(x1, xy[i]);
+        y0 = Math.min(y0, xy[i + 1]); y1 = Math.max(y1, xy[i + 1]);
+      }
+      x0 = Math.max(0, Math.floor(x0 - pad)); y0 = Math.max(0, Math.floor(y0 - pad));
+      x1 = Math.min(w, Math.ceil(x1 + pad)); y1 = Math.min(h, Math.ceil(y1 + pad));
+      return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    }
+    const humanUnder = makeLayer();   // photo, retinal dots, saccade curve
+    const humanOver = makeLayer();    // gaze reticle and the two labels
+    const panoUnder = makeLayer();    // photo
+    const futureSprite = makeLayer(); // the t+1 cut-out, scaled once (each frame only fades it)
+    const panoGrid = makeLayer();     // Moser grid, foveal cells, solid t-1 -> t curve, gaze at rest
+    const panoOver = makeLayer();     // arrowhead and trajectory reticles
+
+    // the labels are set in the STIX web font: draw them again once it is in
+    let fontEpoch = 0;
+    const fontsChanged = () => { fontEpoch++; };
+    window.addEventListener("ocula:fonts", fontsChanged);
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", fontsChanged);
+
+    // the layers each canvas was last painted whole from ("": paint it whole next frame)
+    let humanShown = "";
+    let panoShown = "";
+    // a canvas whose pixels were dropped (a GPU reset) is painted whole again
+    [humanCanvas, panoCanvas].forEach((cv) => cv.addEventListener("contextrestored", () => { humanShown = panoShown = ""; }));
+
     function drawHumanEyes(now) {
       const w = humanCanvas.width;
       const h = humanCanvas.height;
-      hCtx.clearRect(0, 0, w, h);
-      drawCover(hCtx, humanImg, w, h);
-
       const gx = T.humanGaze[0] * w;
       const gy = T.humanGaze[1] * h;
       const sx = curSaccade[0] * w;
       const sy = curSaccade[1] * h;
       const t = now * 0.001;
-
-      // Concentric retinal sampling dots (dense near gaze, sparse in blurred periphery)
-      for (let i = 0; i < retinalPts.length; i++) {
-        const pt = retinalPts[i];
-        const px = gx + pt.dx;
-        const py = gy + pt.dy;
-        if (px < 10 || px > w - 10 || py < 10 || py > h - 10) continue;
-
-        const breath = 1;
-        const dotR = 2.0 + pt.ringNorm * 2.1;
-        const fillA = (0.76 - pt.ringNorm * 0.24) * breath;
-
-        hCtx.fillStyle = `rgba(255, 255, 255, ${fillA.toFixed(3)})`;
-        hCtx.strokeStyle = `rgba(35, 87, 184, ${(0.72 - pt.ringNorm * 0.22).toFixed(3)})`;
-        hCtx.lineWidth = 1.25;
-        hCtx.beginPath();
-        hCtx.arc(px, py, dotR, 0, Math.PI * 2);
-        hCtx.fill();
-        hCtx.stroke();
-      }
-
-      // Sweeping curved saccade arrow (gaze -> saccade target)
+      // control point of the sweeping saccade curve (gaze -> saccade target)
       const cx = (gx + sx) * 0.5 + (sy - gy) * 0.26;
       const cy = (gy + sy) * 0.5 - (sx - gx) * 0.24;
+      const key = `${w}x${h}:${sx},${sy}`;
 
-      hCtx.save();
-      hCtx.lineCap = "round";
-      hCtx.strokeStyle = "rgba(255, 255, 255, 0.90)";
-      hCtx.lineWidth = 8.5;
-      hCtx.beginPath();
-      hCtx.moveTo(gx, gy);
-      hCtx.quadraticCurveTo(cx, cy, sx, sy);
-      hCtx.stroke();
+      if (staleLayer(humanUnder, w, h, key)) {
+        const c = humanUnder.ctx;
+        drawCover(c, humanImg, w, h);
 
-      hCtx.strokeStyle = "#3A7AE6";
-      hCtx.lineWidth = 4.2;
-      hCtx.beginPath();
-      hCtx.moveTo(gx, gy);
-      hCtx.quadraticCurveTo(cx, cy, sx, sy);
-      hCtx.stroke();
+        // Concentric retinal sampling dots (dense near gaze, sparse in blurred periphery)
+        c.lineWidth = 1.25;
+        for (let i = 0; i < retinalPts.length; i++) {
+          const pt = retinalPts[i];
+          const px = gx + pt.dx;
+          const py = gy + pt.dy;
+          if (px < 10 || px > w - 10 || py < 10 || py > h - 10) continue;
+          c.fillStyle = `rgba(255, 255, 255, ${(0.76 - pt.ringNorm * 0.24).toFixed(3)})`;
+          c.strokeStyle = `rgba(35, 87, 184, ${(0.72 - pt.ringNorm * 0.22).toFixed(3)})`;
+          c.beginPath();
+          c.arc(px, py, 2.0 + pt.ringNorm * 2.1, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+        }
+
+        // Sweeping curved saccade arrow (gaze -> saccade target)
+        c.save();
+        c.lineCap = "round";
+        c.strokeStyle = "rgba(255, 255, 255, 0.90)";
+        c.lineWidth = 8.5;
+        c.beginPath();
+        c.moveTo(gx, gy);
+        c.quadraticCurveTo(cx, cy, sx, sy);
+        c.stroke();
+        c.strokeStyle = "#3A7AE6";
+        c.lineWidth = 4.2;
+        c.beginPath();
+        c.moveTo(gx, gy);
+        c.quadraticCurveTo(cx, cy, sx, sy);
+        c.stroke();
+        c.restore();
+      }
+
+      if (staleLayer(humanOver, w, h, `${key}:${fontEpoch}`)) {
+        const c = humanOver.ctx;
+        drawBullseye(c, gx, gy, 17, false, 1);
+
+        // Clean editorial labels matching Figure 1 (`gaze`, `saccade`)
+        c.save();
+        c.font = `italic 500 34px ${SERIF}`;
+        c.shadowColor = "rgba(15, 23, 38, 0.5)";
+        c.shadowBlur = 14;
+        c.fillStyle = "#FFFFFF";
+        c.textAlign = "right";
+        c.fillText("gaze", gx - 26, gy - 14);
+        c.textAlign = "left";
+        c.fillText("saccade", cx + 12, cy - 8);
+        c.restore();
+      }
+
+      // Only the pulse (it runs along the curve, inside the hull of g, c, s) and the landing ring
+      // (radius under 27 px around s) move, so after a whole paint just their rectangle is repainted.
+      const shown = `${humanUnder.key}|${humanOver.key}`;
+      const R = shown === humanShown ? rectAround(w, h, 30, gx, gy, cx, cy, sx, sy) : null;
+      humanShown = shown;
+      if (R) hCtx.clearRect(R.x, R.y, R.w, R.h); else hCtx.clearRect(0, 0, w, h);
+      blit(hCtx, humanUnder, R);
 
       // Gliding luminous pulse flowing FROM previous fixation (sx, sy) UP TO current sharp gaze (gx, gy)
       const rawU = (t * 0.42) % 1;
@@ -1111,10 +1200,8 @@
       hCtx.beginPath();
       hCtx.arc(bx, by, 4.2, 0, Math.PI * 2);
       hCtx.fill();
-      hCtx.restore();
 
-      // Target translucent saccade landing ring + primary gaze reticle
-      hCtx.save();
+      // Target translucent saccade landing ring (breathing) + its inner dot
       hCtx.fillStyle = "rgba(183, 214, 255, 0.36)";
       hCtx.strokeStyle = "rgba(255, 255, 255, 0.90)";
       hCtx.lineWidth = 2.6;
@@ -1127,140 +1214,161 @@
       hCtx.beginPath();
       hCtx.arc(sx, sy, 10.5, 0, Math.PI * 2);
       hCtx.fill();
-      hCtx.restore();
 
-      drawBullseye(hCtx, gx, gy, 17, false, 1);
-
-      // Clean editorial labels matching Figure 1 (`gaze`, `saccade`)
-      hCtx.save();
-      hCtx.font = `italic 500 34px ${SERIF}`;
-      hCtx.shadowColor = "rgba(15, 23, 38, 0.5)";
-      hCtx.shadowBlur = 14;
-      hCtx.fillStyle = "#FFFFFF";
-      hCtx.textAlign = "right";
-      hCtx.fillText("gaze", gx - 26, gy - 14);
-      hCtx.textAlign = "left";
-      hCtx.fillText("saccade", cx + 12, cy - 8);
-      hCtx.restore();
+      blit(hCtx, humanOver, R);
     }
 
-    function drawOculaPano(now) {
-      const w = panoCanvas.width;
-      const h = panoCanvas.height;
-      pCtx.clearRect(0, 0, w, h);
-      drawCover(pCtx, panoImg, w, h);
+    // Figure 1's trajectory over the panorama, in canvas px: t-1 -> t (solid), t -> t+1 (dashed)
+    function panoPath(w, h) {
+      const S = T.steps;
+      const p1x = S[1].panoGaze[0] * w, p1y = S[1].panoGaze[1] * h;
+      const p2x = S[2].panoGaze[0] * w, p2y = S[2].panoGaze[1] * h;
+      const p3x = S[3].panoGaze[0] * w, p3y = S[3].panoGaze[1] * h;
+      return {
+        p1x, p1y, p2x, p2y, p3x, p3y,
+        c12x: (p1x + p2x) * 0.5 + 36, c12y: (p1y + p2y) * 0.5 - 38,
+        c23x: (p2x + p3x) * 0.5 + 6, c23y: (p2y + p3y) * 0.5 + 48
+      };
+    }
 
-      const t = now * 0.001;
-      const curIdx = manualHoverStep >= 0 ? manualHoverStep : activeStep;
-
-      // Translucent luminous blue future horse at t+1 (breathes gently, brightens on step 3!)
-      if (futureImg && futureImg.complete && futureImg.naturalWidth > 0) {
-        const fw = w * 0.20;
-        const fh = fw * (futureImg.naturalHeight / futureImg.naturalWidth);
-        const fx = w * 0.658;
-        const fy = h * 0.252;
-        const baseA = curIdx === 3 ? 0.92 : 0.72;
-        pCtx.save();
-        pCtx.globalAlpha = baseA + Math.sin(t * 2.1) * 0.05;
-        pCtx.drawImage(futureImg, fx, fy, fw, fh);
-        pCtx.restore();
-      }
-
+    // Moser grid around the current gaze, its foveal cells, and the solid t-1 -> t curve
+    function drawPanoGrid(c, w, h, curIdx, P) {
       // Real curved Cauchy-Moser grid centered smoothly around active gaze!
       const COLS = 14, ROWS = 5;
       const grid = MOSER.solveMoserGrid(curPanoGaze[0], curPanoGaze[1], 0.43, w / h, COLS, ROWS);
       const { pts } = grid;
       const stride = COLS + 1;
-      const gPx = curPanoGaze[0] * w;
-      const gPy = curPanoGaze[1] * h;
 
       // Subtle full-frame Moser grid lines
-      pCtx.save();
-      pCtx.lineWidth = 1.1;
-      pCtx.strokeStyle = "rgba(255, 255, 255, 0.42)";
-      pCtx.beginPath();
+      c.save();
+      c.lineWidth = 1.1;
+      c.strokeStyle = "rgba(255, 255, 255, 0.42)";
+      c.beginPath();
       for (let r = 0; r <= ROWS; r++) {
-        for (let c = 0; c <= COLS; c++) {
-          const k = (r * stride + c) * 2;
+        for (let col = 0; col <= COLS; col++) {
+          const k = (r * stride + col) * 2;
           const x = pts[k] * w, y = pts[k + 1] * h;
-          if (c === 0) pCtx.moveTo(x, y); else pCtx.lineTo(x, y);
+          if (col === 0) c.moveTo(x, y); else c.lineTo(x, y);
         }
       }
-      for (let c = 0; c <= COLS; c++) {
+      for (let col = 0; col <= COLS; col++) {
         for (let r = 0; r <= ROWS; r++) {
-          const k = (r * stride + c) * 2;
+          const k = (r * stride + col) * 2;
           const x = pts[k] * w, y = pts[k + 1] * h;
-          if (r === 0) pCtx.moveTo(x, y); else pCtx.lineTo(x, y);
+          if (r === 0) c.moveTo(x, y); else c.lineTo(x, y);
         }
       }
-      pCtx.stroke();
-
-      pCtx.restore();
+      c.stroke();
+      c.restore();
 
       // Paper-faithful translucent foveal cross around the active gaze
       const isFutureStep = curIdx === 3;
-      MOSER.drawFoveaCells(pCtx, grid, w, h, curPanoGaze[0], curPanoGaze[1], {
+      MOSER.drawFoveaCells(c, grid, w, h, curPanoGaze[0], curPanoGaze[1], {
         fill: isFutureStep ? 0.3 : 0.42,
         stroke: 0.9,
         lineWidth: 2,
         dash: isFutureStep ? [7, 5] : null
       });
 
-      // Multi-step trajectory arcs faithful to Figure 1 (t-1 -> t solid, t -> t+1 dashed!)
-      const p1x = T.steps[1].panoGaze[0] * w, p1y = T.steps[1].panoGaze[1] * h;
-      const p2x = T.steps[2].panoGaze[0] * w, p2y = T.steps[2].panoGaze[1] * h;
-      const p3x = T.steps[3].panoGaze[0] * w, p3y = T.steps[3].panoGaze[1] * h;
+      // Multi-step trajectory arcs faithful to Figure 1: solid t-1 -> t here, dashed t -> t+1 per frame
+      c.save();
+      c.lineCap = "round";
+      c.strokeStyle = "rgba(255, 255, 255, 0.88)";
+      c.lineWidth = 7.5;
+      c.beginPath();
+      c.moveTo(P.p1x, P.p1y);
+      c.quadraticCurveTo(P.c12x, P.c12y, P.p2x, P.p2y);
+      c.stroke();
+      c.strokeStyle = "#3A7AE6";
+      c.lineWidth = 3.8;
+      c.beginPath();
+      c.moveTo(P.p1x, P.p1y);
+      c.quadraticCurveTo(P.c12x, P.c12y, P.p2x, P.p2y);
+      c.stroke();
+      c.restore();
+    }
 
-      // Solid curve: t-1 -> t
-      const c12x = (p1x + p2x) * 0.5 + 36;
-      const c12y = (p1y + p2y) * 0.5 - 38;
-      pCtx.save();
-      pCtx.lineCap = "round";
-      pCtx.strokeStyle = "rgba(255, 255, 255, 0.88)";
-      pCtx.lineWidth = 7.5;
-      pCtx.beginPath();
-      pCtx.moveTo(p1x, p1y);
-      pCtx.quadraticCurveTo(c12x, c12y, p2x, p2y);
-      pCtx.stroke();
+    // Arrowhead of the predicted curve, and reticles on the trajectory points (active step pops crisply!)
+    function drawPanoMarks(c, w, h, curIdx, P) {
+      drawArrowhead(c, P.p3x - 18, P.p3y + 3, Math.atan2(P.p3y - P.c23y, P.p3x - P.c23x), 14, "#2C6EE2");
+      if (curIdx === 0) {
+        drawBullseye(c, T.steps[0].panoGaze[0] * w, T.steps[0].panoGaze[1] * h, 18, false, 1);
+      }
+      drawBullseye(c, P.p1x, P.p1y, curIdx === 1 ? 21 : 16, false, curIdx === 1 ? 1 : 0.84);
+      drawBullseye(c, P.p2x, P.p2y, curIdx === 2 ? 22 : 17, false, curIdx === 2 ? 1 : 0.88);
+      drawBullseye(c, P.p3x, P.p3y, curIdx === 3 ? 22 : 17, true, curIdx === 3 ? 1 : 0.82);
+    }
 
-      pCtx.strokeStyle = "#3A7AE6";
-      pCtx.lineWidth = 3.8;
-      pCtx.beginPath();
-      pCtx.moveTo(p1x, p1y);
-      pCtx.quadraticCurveTo(c12x, c12y, p2x, p2y);
-      pCtx.stroke();
+    function drawOculaPano(now) {
+      const w = panoCanvas.width;
+      const h = panoCanvas.height;
+      const t = now * 0.001;
+      const curIdx = manualHoverStep >= 0 ? manualHoverStep : activeStep;
+      const P = panoPath(w, h);
+      const size = `${w}x${h}`;
+      // While the gaze travels the grid bends every frame, so it is drawn directly; once the gaze
+      // has arrived (tickTeaser snaps it onto its target) the settled grid is drawn once and reused.
+      const tgt = T.steps[curIdx].panoGaze;
+      const settled = curPanoGaze[0] === tgt[0] && curPanoGaze[1] === tgt[1];
+
+      if (staleLayer(panoUnder, w, h, size)) drawCover(panoUnder.ctx, panoImg, w, h);
+      if (settled && staleLayer(panoGrid, w, h, `${size}:${curIdx}`)) drawPanoGrid(panoGrid.ctx, w, h, curIdx, P);
+      if (staleLayer(panoOver, w, h, `${size}:${curIdx}`)) drawPanoMarks(panoOver.ctx, w, h, curIdx, P);
+
+      // Translucent luminous blue future horse at t+1 (breathes gently, brightens on step 3!), scaled
+      // once into a sprite that sits on the pixel grid, so placing it never resamples
+      let F = null;
+      if (futureImg && futureImg.complete && futureImg.naturalWidth > 0) {
+        const fw = w * 0.20;
+        const fh = fw * (futureImg.naturalHeight / futureImg.naturalWidth);
+        const fx = w * 0.658;
+        const fy = h * 0.252;
+        F = { x: Math.floor(fx), y: Math.floor(fy) };
+        F.w = Math.ceil(fx + fw) - F.x;
+        F.h = Math.ceil(fy + fh) - F.y;
+        if (staleLayer(futureSprite, F.w, F.h, size)) futureSprite.ctx.drawImage(futureImg, fx - F.x, fy - F.y, fw, fh);
+      }
+
+      // With the gaze at rest only the future frame and the dashed curve change, so after a whole
+      // paint just their rectangle is repainted.
+      const shown = settled ? `${panoUnder.key}|${panoGrid.key}|${panoOver.key}|${futureSprite.key}` : "";
+      const R = shown && shown === panoShown
+        ? rectAround(w, h, 8, P.p2x, P.p2y, P.c23x, P.c23y, P.p3x - 16, P.p3y + 4, ...(F ? [F.x, F.y, F.x + F.w, F.y + F.h] : []))
+        : null;
+      panoShown = shown;
+      if (R) pCtx.clearRect(R.x, R.y, R.w, R.h); else pCtx.clearRect(0, 0, w, h);
+      blit(pCtx, panoUnder, R);
+
+      if (F) {
+        pCtx.save();
+        pCtx.globalAlpha = (curIdx === 3 ? 0.92 : 0.72) + Math.sin(t * 2.1) * 0.05;
+        pCtx.drawImage(futureSprite.c, F.x, F.y);
+        pCtx.restore();
+      }
+
+      if (settled) blit(pCtx, panoGrid, R);
+      else drawPanoGrid(pCtx, w, h, curIdx, P);
 
       // Animated marching dashed curve: t -> t+1 predicted gaze
-      const c23x = (p2x + p3x) * 0.5 + 6;
-      const c23y = (p2y + p3y) * 0.5 + 48;
-      pCtx.strokeStyle = "rgba(255, 255, 255, 0.80)";
-      pCtx.lineWidth = 6.5;
+      pCtx.save();
+      pCtx.lineCap = "round";
       pCtx.setLineDash([12, 10]);
       pCtx.lineDashOffset = -t * 28;
+      pCtx.strokeStyle = "rgba(255, 255, 255, 0.80)";
+      pCtx.lineWidth = 6.5;
       pCtx.beginPath();
-      pCtx.moveTo(p2x, p2y);
-      pCtx.quadraticCurveTo(c23x, c23y, p3x - 16, p3y + 4);
+      pCtx.moveTo(P.p2x, P.p2y);
+      pCtx.quadraticCurveTo(P.c23x, P.c23y, P.p3x - 16, P.p3y + 4);
       pCtx.stroke();
-
       pCtx.strokeStyle = "#2C6EE2";
       pCtx.lineWidth = 3.5;
       pCtx.beginPath();
-      pCtx.moveTo(p2x, p2y);
-      pCtx.quadraticCurveTo(c23x, c23y, p3x - 16, p3y + 4);
+      pCtx.moveTo(P.p2x, P.p2y);
+      pCtx.quadraticCurveTo(P.c23x, P.c23y, P.p3x - 16, P.p3y + 4);
       pCtx.stroke();
-      pCtx.setLineDash([]);
-
-      const arrAng = Math.atan2(p3y - c23y, p3x - c23x);
-      drawArrowhead(pCtx, p3x - 18, p3y + 3, arrAng, 14, "#2C6EE2");
       pCtx.restore();
 
-      // Reticles on trajectory points (active step pops crisply!)
-      if (curIdx === 0) {
-        drawBullseye(pCtx, T.steps[0].panoGaze[0] * w, T.steps[0].panoGaze[1] * h, 18, false, 1);
-      }
-      drawBullseye(pCtx, p1x, p1y, curIdx === 1 ? 21 : 16, false, curIdx === 1 ? 1 : 0.84);
-      drawBullseye(pCtx, p2x, p2y, curIdx === 2 ? 22 : 17, false, curIdx === 2 ? 1 : 0.88);
-      drawBullseye(pCtx, p3x, p3y, curIdx === 3 ? 22 : 17, true, curIdx === 3 ? 1 : 0.82);
+      blit(pCtx, panoOver, R);
     }
 
     function renderThumbnails() {
@@ -1368,6 +1476,7 @@
     let lastTs = performance.now();
     function tickTeaser(now) {
       requestAnimationFrame(tickTeaser);
+      if (now - lastTs < MIN_FRAME_MS) return;
       const dt = Math.min(0.05, (now - lastTs) / 1000);
       lastTs = now;
       if (!visible || !humanImg || !panoImg || document.hidden) return;
@@ -1385,6 +1494,12 @@
       const tgtG = T.steps[curIdx].panoGaze;
       curPanoGaze[0] += (tgtG[0] - curPanoGaze[0]) * 0.14;
       curPanoGaze[1] += (tgtG[1] - curPanoGaze[1]) * 0.14;
+      // a seventh of a pixel short of its target the gaze has arrived: snap onto it, so the
+      // settled grid can be drawn once and reused (see drawOculaPano)
+      if (Math.abs(tgtG[0] - curPanoGaze[0]) < 1e-4 && Math.abs(tgtG[1] - curPanoGaze[1]) < 1e-4) {
+        curPanoGaze[0] = tgtG[0];
+        curPanoGaze[1] = tgtG[1];
+      }
 
       curSaccade[0] += (tgtSaccade[0] - curSaccade[0]) * 0.14;
       curSaccade[1] += (tgtSaccade[1] - curSaccade[1]) * 0.14;
@@ -1547,7 +1662,11 @@
     }
 
     // The welcome morph and the gaze glide share this one loop, so a frame draws once
+    let lastPgAt = 0;
     function tickPg(now) {
+      requestAnimationFrame(tickPg);
+      if (now - lastPgAt < MIN_FRAME_MS) return;
+      lastPgAt = now;
       let dirty = false;
       if (morph) {
         if (userTouchedPg) morph = null;
@@ -1567,7 +1686,6 @@
         dirty = true;
       }
       if (dirty) drawAll();
-      requestAnimationFrame(tickPg);
     }
 
     attachSegThumb(document.getElementById("pg-scene-pills"), ".pill-btn");
@@ -1611,6 +1729,9 @@
       // The first two pairs are narrated act by act (01 → 02 → 03, twice, so the loop visibly closes);
       // in act 04 the rest of the clip streams through, then the frozen LLM answers from 𝒱_T.
       const CLIPS = ["horse", "butterfly", "table_tennis"];
+      // The diagram shows each frame at most ~300 x 224 device px, so it draws the 400 x 300 copies in
+      // seq/sm/ rather than the full Demos frames, and only once the section is near the viewport.
+      const thumbOf = (src) => src.replace("/img/seq/", "/img/seq/sm/");
       const ACT = 3.5;                     // seconds per narrated act
       const BURST = 0.8;                   // seconds per remaining pair in act 04
       const REUSE = 7.8;
@@ -1650,6 +1771,7 @@
       let clipIdx = 0;
       let pairs = [];
       let cards = [];
+      let framesOn = false; // the SVG draws its frames only once the section comes near (fetched ahead at idle)
       let dots = [];
       let T = 0;
       let lastNow = 0;
@@ -1733,11 +1855,12 @@
       function buildCard(src) {
         const g = mk("g", { class: "deck-card" }, null);
         mk("rect", { width: CARD.w, height: CARD.h, rx: 8, fill: "#ffffff", filter: "url(#pipe-shadow)" }, g);
-        mk("image", { href: src, width: CARD.w, height: CARD.h, preserveAspectRatio: "xMidYMid slice", "clip-path": "url(#clip-card-unit)" }, g);
+        const img = mk("image", { width: CARD.w, height: CARD.h, preserveAspectRatio: "xMidYMid slice", "clip-path": "url(#clip-card-unit)" }, g);
+        if (framesOn) img.setAttribute("href", src);
         const veil = mk("rect", { class: "deck-veil", width: CARD.w, height: CARD.h, rx: 8 }, g);
         const rim = mk("rect", { class: "deck-rim", width: CARD.w, height: CARD.h, rx: 8 }, g);
         const dash = mk("rect", { class: "deck-rim is-unseen", width: CARD.w, height: CARD.h, rx: 8 }, g);
-        return { g, veil, rim, dash };
+        return { g, img, src, veil, rim, dash };
       }
       function deckAt(p) {
         const i = Math.max(0, Math.min(DECK.length - 2, Math.floor(p + 1)));
@@ -1779,7 +1902,7 @@
       function loadClip(idx) {
         clipIdx = idx % CLIPS.length;
         const seq = DATA.trajectories[CLIPS[clipIdx]];
-        pairs = seq.frames.slice(0, VT_TONES.length).map((f) => ({ img: f.img, gaze: f.gaze }));
+        pairs = seq.frames.slice(0, VT_TONES.length).map((f) => ({ img: thumbOf(f.img), gaze: f.gaze }));
         deckLayer.textContent = "";
         progLayer.textContent = "";
         // earlier pairs sit on top of later ones
@@ -1788,6 +1911,11 @@
         const cx = 103, gap = 10;
         dots = pairs.map((_, i) => mk("circle", { class: "pipe-dot", cx: cx + (i - (pairs.length - 1) / 2) * gap, cy: 196, r: 2.4 }, progLayer));
         warpKey = "";
+        if (framesOn) warmClip(clipIdx + 1);
+      }
+      // the next clip's frames load while this one plays, so its cards never appear blank
+      function warmClip(idx) {
+        DATA.trajectories[CLIPS[idx % CLIPS.length]].frames.slice(0, VT_TONES.length).forEach((f) => loadImage(thumbOf(f.img)));
       }
 
       function setAct(a) {
@@ -1908,8 +2036,11 @@
         // Foveated patches: the new pair fades in and the gaze glides to g_t
         const prev = k > 0 ? pairs[k - 1] : null;
         const now = pairs[k];
-        if (imgA.getAttribute("href") !== (prev ? prev.img : now.img)) imgA.setAttribute("href", prev ? prev.img : now.img);
-        if (imgB.getAttribute("href") !== now.img) imgB.setAttribute("href", now.img);
+        if (framesOn) {
+          const hrefA = prev ? prev.img : now.img;
+          if (imgA.getAttribute("href") !== hrefA) imgA.setAttribute("href", hrefA);
+          if (imgB.getAttribute("href") !== now.img) imgB.setAttribute("href", now.img);
+        }
         imgA.style.opacity = prev ? "1" : "0";
         imgB.style.opacity = mix.toFixed(3);
         const g0 = prev ? prev.gaze : now.gaze;
@@ -1970,6 +2101,7 @@
       function loop(now) {
         rafId = null;
         if (!inView || document.hidden) { lastNow = 0; return; }
+        if (lastNow && now - lastNow < MIN_FRAME_MS) { rafId = requestAnimationFrame(loop); return; }
         const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
         lastNow = now;
         T += dt;
@@ -2039,6 +2171,18 @@
       T = prefersReduced ? actPose(0) : 0;
       render(T);
       wake();
+      // The thumbnails themselves (≈30 KB each) are fetched ahead, once the page has loaded and is
+      // idle, so they are in memory by the time the reader gets here; requested only on arrival,
+      // they would queue behind the other sections' images and leave the cards blank for a beat.
+      const prefetchFrames = () => whenIdle(() => { warmClip(clipIdx); warmClip(clipIdx + 1); });
+      if (document.readyState === "complete") prefetchFrames();
+      else window.addEventListener("load", prefetchFrames, { once: true });
+      whenNear(document.getElementById("method"), () => {
+        framesOn = true;
+        cards.forEach((c) => c.img.setAttribute("href", c.src));
+        render(T);
+        warmClip(clipIdx + 1);
+      });
     }
 
     attachSegThumb(document.querySelector(".method-tab-list"), ".method-tab");
@@ -2356,6 +2500,7 @@
 
     let lastTs = performance.now();
     function loopTraj(ts) {
+      if (ts - lastTs < MIN_FRAME_MS) { requestAnimationFrame(loopTraj); return; }
       const dt = Math.min(0.05, (ts - lastTs) / 1000);
       lastTs = ts;
       if (!prefersReduced && !hasVideo && !isDragging && trajVisible && !document.hidden && frameImgs.length === 5) {

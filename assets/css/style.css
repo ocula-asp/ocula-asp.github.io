@@ -438,7 +438,10 @@ input[type="range"]::-moz-range-thumb {
 
 /* Segmented tracks — Liquid Glass capsules for every mutually exclusive chooser.
    A frosted, cool-tinted well with a specular top edge; the selection is a glass lens
-   that stretches toward its target (leading edge first) and settles with a soft overshoot. */
+   that stretches toward its target (leading edge first) and settles with a soft overshoot.
+   Every track (and its lens) sits on an opaque card, so neither carries a backdrop-filter:
+   blurring a flat card colour looks identical but costs a blur pass on every frame the
+   page repaints (the particle field behind repaints the whole viewport). */
 .scene-selector,
 .diagram-steps-nav,
 .method-tab-list,
@@ -458,8 +461,6 @@ input[type="range"]::-moz-range-thumb {
   background:
     linear-gradient(150deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, 0) 68%, rgba(255, 255, 255, 0.34)),
     var(--seg-tint);
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
-  backdrop-filter: blur(16px) saturate(1.6);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.9),
     inset 0 -1px 1.5px rgba(0, 0, 0, 0.045),
@@ -566,8 +567,6 @@ input[type="range"]::-moz-range-thumb {
   top: var(--t, 0px);
   height: var(--h, 0px);
   border-radius: 17px;
-  -webkit-backdrop-filter: blur(10px) saturate(1.8);
-  backdrop-filter: blur(10px) saturate(1.8);
   pointer-events: none;
   opacity: 0;
   transition-property: left, right, top, height, transform, box-shadow, opacity;

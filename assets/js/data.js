@@ -8,35 +8,36 @@ window.OCULA_DATA = {
   teaser: {
     humanImg: "assets/img/teaser/human_fovea.jpg",
     panoImg: "assets/img/teaser/ocula_pano.jpg",
-    futureHorseImg: "assets/img/teaser/future_horse.png",
+    futureHorseImg: "assets/img/teaser/future_horse.webp",
     humanGaze: [0.585, 0.352],
     humanSaccade: [0.768, 0.492],
-    // Coordinates aligned to ocula_pano.jpg (2718x905) & individual horse_0..3 frames
+    // Coordinates aligned to ocula_pano.jpg (2718x905) & the horse_0..3 frames; the timeline
+    // thumbnails draw 640x360 copies of those frames (teaser/step_0..3.jpg) into 320x184 canvases
     steps: [
       {
         label: "t − 2",
-        img: "assets/img/scenes/horse_0.jpg",
+        img: "assets/img/teaser/step_0.jpg",
         panoGaze: [0.235, 0.36],
         thumbGaze: [0.50, 0.50],
         isFuture: false
       },
       {
         label: "t − 1",
-        img: "assets/img/scenes/horse_1.jpg",
+        img: "assets/img/teaser/step_1.jpg",
         panoGaze: [0.460, 0.165],
         thumbGaze: [0.49, 0.34],
         isFuture: false
       },
       {
         label: "t",
-        img: "assets/img/scenes/horse_2.jpg",
+        img: "assets/img/teaser/step_2.jpg",
         panoGaze: [0.628, 0.515],
         thumbGaze: [0.49, 0.44],
         isFuture: false
       },
       {
         label: "t + 1",
-        img: "assets/img/scenes/horse_3.jpg",
+        img: "assets/img/teaser/step_3.jpg",
         panoGaze: [0.770, 0.505],
         thumbGaze: [0.52, 0.48],
         isFuture: true
